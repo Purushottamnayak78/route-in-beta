@@ -1,6 +1,6 @@
-# PulseRoutines APK Download (v2.0.0)
+# PulseRoutines APK Download (v2.1.0)
 
 Click **PulseRoutines-debug.apk** above and press **Download raw file**.
 
 - Min Android: 8.0 (API 26)
-- SHA-256: `d7c57efa5a8cb458bc8464ca700ac1d4f9de9168dd98789b7c52726d4ed0c646`
+- SHA-256: `71d7783e77eaf6403bb33babca27924d90036b398669aae6c3d4ed75b861b3ae`
