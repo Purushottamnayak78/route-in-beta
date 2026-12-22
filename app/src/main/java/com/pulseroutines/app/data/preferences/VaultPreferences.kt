@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pulseroutines.app.domain.model.LostModeProfile
 import com.pulseroutines.app.domain.model.ThemeMode
+import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.security.KeystoreCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -26,11 +27,24 @@ class VaultPreferences(private val context: Context) {
         val LOST_MODE_ACTIVE = booleanPreferencesKey("lost_mode_active")
         val HAS_WALLPAPER_BACKUP = booleanPreferencesKey("has_wallpaper_backup")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PROFILE_NAME_ENC = stringPreferencesKey("profile_name_enc")
+        val PROFILE_BIO_ENC = stringPreferencesKey("profile_bio_enc")
+        val PROFILE_CONTACT_ENC = stringPreferencesKey("profile_contact_enc")
+        val PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
     }
 
     val themeModeFlow: Flow<ThemeMode> = context.vaultDataStore.data.map { prefs ->
-        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
-        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
+        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
+        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.LIGHT)
+    }
+
+    val userProfileFlow: Flow<UserProfile> = context.vaultDataStore.data.map { prefs ->
+        UserProfile(
+            name = KeystoreCipher.decrypt(prefs[Keys.PROFILE_NAME_ENC].orEmpty()),
+            bio = KeystoreCipher.decrypt(prefs[Keys.PROFILE_BIO_ENC].orEmpty()),
+            emailOrPhone = KeystoreCipher.decrypt(prefs[Keys.PROFILE_CONTACT_ENC].orEmpty()),
+            photoPath = prefs[Keys.PROFILE_PHOTO_PATH].orEmpty()
+        )
     }
 
     val lostModeProfileFlow: Flow<LostModeProfile> = context.vaultDataStore.data.map { prefs ->
@@ -55,6 +69,15 @@ class VaultPreferences(private val context: Context) {
 
     suspend fun saveThemeMode(mode: ThemeMode) {
         context.vaultDataStore.edit { prefs -> prefs[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun saveUserProfile(profile: UserProfile) {
+        context.vaultDataStore.edit { prefs ->
+            prefs[Keys.PROFILE_NAME_ENC] = KeystoreCipher.encrypt(profile.name.trim())
+            prefs[Keys.PROFILE_BIO_ENC] = KeystoreCipher.encrypt(profile.bio.trim())
+            prefs[Keys.PROFILE_CONTACT_ENC] = KeystoreCipher.encrypt(profile.emailOrPhone.trim())
+            prefs[Keys.PROFILE_PHOTO_PATH] = profile.photoPath
+        }
     }
 
     suspend fun saveLostModeProfile(profile: LostModeProfile) {

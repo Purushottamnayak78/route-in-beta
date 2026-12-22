@@ -1,18 +1,27 @@
 package com.pulseroutines.app.ui.state
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.pulseroutines.app.BuildConfig
 import com.pulseroutines.app.PulseRoutinesApp
+import com.pulseroutines.app.data.local.ChangeHistoryEntity
 import com.pulseroutines.app.data.local.ExecutionLogEntity
+import com.pulseroutines.app.domain.model.HardwareSensorInfo
 import com.pulseroutines.app.domain.model.InstalledAppRef
 import com.pulseroutines.app.domain.model.LostModeProfile
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.domain.model.ThemeMode
+import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.domain.model.VaultRecording
 import com.pulseroutines.app.engine.DeviceControlHelper
+import com.pulseroutines.app.engine.GitHubUpdater
 import com.pulseroutines.app.engine.MediaVaultRecorder
+import com.pulseroutines.app.engine.ReleaseUpdateInfo
+import com.pulseroutines.app.engine.RoutineBackupCodec
 import com.pulseroutines.app.engine.RoutineExecutorService
+import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.SirenGenerator
 import com.pulseroutines.app.engine.StandaloneAudioPlayer
 import com.pulseroutines.app.engine.WallpaperHelper
@@ -23,6 +32,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -31,12 +43,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val vaultPrefs = app.vaultPreferences
 
     val themeMode: StateFlow<ThemeMode> = vaultPrefs.themeModeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.LIGHT)
+
+    val userProfile: StateFlow<UserProfile> = vaultPrefs.userProfileFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserProfile())
 
     val routines: StateFlow<List<Routine>> = repository.routinesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val logs: StateFlow<List<ExecutionLogEntity>> = repository.logsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val changeHistory: StateFlow<List<ChangeHistoryEntity>> = repository.changeHistoryFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val lostProfile: StateFlow<LostModeProfile> = vaultPrefs.lostModeProfileFlow
@@ -51,8 +69,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _installedApps = MutableStateFlow<List<InstalledAppRef>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppRef>> = _installedApps.asStateFlow()
 
+    private val _hardwareSensors = MutableStateFlow<List<HardwareSensorInfo>>(emptyList())
+    val hardwareSensors: StateFlow<List<HardwareSensorInfo>> = _hardwareSensors.asStateFlow()
+
     private val _isDeviceAdminActive = MutableStateFlow(DeviceControlHelper.isDeviceAdminActive(app))
     val isDeviceAdminActive: StateFlow<Boolean> = _isDeviceAdminActive.asStateFlow()
+
+    private val _updateState = MutableStateFlow<ReleaseUpdateInfo?>(null)
+    val updateState: StateFlow<ReleaseUpdateInfo?> = _updateState.asStateFlow()
+
+    private val _checkingUpdate = MutableStateFlow(false)
+    val checkingUpdate: StateFlow<Boolean> = _checkingUpdate.asStateFlow()
+
+    private val _downloadProgress = MutableStateFlow<Float?>(null)
+    val downloadProgress: StateFlow<Float?> = _downloadProgress.asStateFlow()
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
@@ -66,7 +96,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _recordings.value = MediaVaultRecorder.listRecordings(app)
         viewModelScope.launch(Dispatchers.IO) {
             _installedApps.value = DeviceControlHelper.getInstalledApps(app)
+            _hardwareSensors.value = SensorMonitorService.listHardwareSensors(app)
             vaultPrefs.setHasWallpaperBackup(WallpaperHelper.hasBackup(app))
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
         }
     }
 
@@ -74,23 +106,138 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { vaultPrefs.saveThemeMode(mode) }
     }
 
+    fun saveUserProfile(profile: UserProfile) {
+        viewModelScope.launch {
+            vaultPrefs.saveUserProfile(profile)
+            _toast.value = "Profile saved securely"
+        }
+    }
+
+    fun updateProfilePhoto(sourceUri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val destFile = File(app.filesDir, "profile_photo.jpg")
+            val ok = runCatching {
+                app.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    FileOutputStream(destFile).use { output -> input.copyTo(output) }
+                }
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                val current = userProfile.value
+                vaultPrefs.saveUserProfile(current.copy(photoPath = destFile.absolutePath))
+                _toast.value = "Profile photo updated"
+            } else {
+                _toast.value = "Could not load photo"
+            }
+        }
+    }
+
     fun saveRoutine(routine: Routine, onSaved: () -> Unit) {
         viewModelScope.launch {
             repository.saveRoutine(routine)
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
             _toast.value = if (routine.isMode) "Mode saved" else "Routine saved"
             onSaved()
         }
     }
 
     fun toggleRoutine(id: Long, enabled: Boolean) {
-        viewModelScope.launch { repository.toggleRoutine(id, enabled) }
+        viewModelScope.launch {
+            repository.toggleRoutine(id, enabled)
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
+        }
     }
 
     fun deleteRoutine(routine: Routine) {
         viewModelScope.launch {
             repository.deleteRoutine(routine)
-            _toast.value = "Deleted \"${routine.name}\""
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
+            _toast.value = "Deleted \"${routine.name}\" (Undo in History)"
         }
+    }
+
+    fun undoChange(entry: ChangeHistoryEntity) {
+        viewModelScope.launch {
+            val msg = repository.undoChange(entry)
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
+            _toast.value = msg
+        }
+    }
+
+    fun exportBackupToUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val json = RoutineBackupCodec.exportBackup(
+                routines = repository.getAllRoutinesOnce(),
+                themeModeName = themeMode.value.name
+            )
+            val ok = runCatching {
+                app.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                true
+            }.getOrDefault(false)
+            _toast.value = if (ok) "Backup exported successfully" else "Export failed"
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri, replaceExisting: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = runCatching {
+                app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            if (raw.isNullOrBlank()) {
+                _toast.value = "Could not read backup file"
+                return@launch
+            }
+            val parsed = RoutineBackupCodec.importBackup(raw)
+            if (parsed == null) {
+                _toast.value = "Invalid PulseRoutines backup file"
+                return@launch
+            }
+            val count = repository.importRoutines(parsed.routines, replaceExisting)
+            parsed.themeModeName?.let { name ->
+                runCatching { ThemeMode.valueOf(name) }.getOrNull()?.let { vaultPrefs.saveThemeMode(it) }
+            }
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
+            _toast.value = "Restored $count routine${if (count == 1) "" else "s"}"
+        }
+    }
+
+    fun checkForUpdates() {
+        if (_checkingUpdate.value) return
+        viewModelScope.launch {
+            _checkingUpdate.value = true
+            val result = GitHubUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+            _checkingUpdate.value = false
+            result.onSuccess { info ->
+                _updateState.value = info
+                if (!info.isUpdateAvailable) {
+                    _toast.value = "You're on the latest version (v${BuildConfig.VERSION_NAME})"
+                }
+            }.onFailure { err ->
+                _toast.value = "Update check failed: ${err.message ?: "offline"}"
+            }
+        }
+    }
+
+    fun installUpdate(info: ReleaseUpdateInfo) {
+        if (_downloadProgress.value != null) return
+        viewModelScope.launch {
+            _downloadProgress.value = 0f
+            val result = GitHubUpdater.downloadAndLaunchInstaller(app, info.apkUrl) { progress ->
+                _downloadProgress.value = progress
+            }
+            _downloadProgress.value = null
+            result.onSuccess {
+                _updateState.value = null
+            }.onFailure { err ->
+                _toast.value = "Download failed: ${err.message ?: "error"}"
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.value = null
     }
 
     fun runRoutineNow(routine: Routine) {
@@ -108,7 +255,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveLostProfile(profile: LostModeProfile) {
         viewModelScope.launch {
             vaultPrefs.saveLostModeProfile(profile)
-            _toast.value = "Saved encrypted with Keystore AES-256"
+            _toast.value = "Lost Mode saved (AES-256)"
         }
     }
 
@@ -117,7 +264,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             vaultPrefs.saveLostModeProfile(profile)
             val ok = WallpaperHelper.applyLostModeWallpaper(app, profile)
             vaultPrefs.setHasWallpaperBackup(WallpaperHelper.hasBackup(app))
-            _toast.value = if (ok) "Temp wallpaper applied (backup saved)" else "Wallpaper update failed"
+            _toast.value = if (ok) "Temp wallpaper applied" else "Wallpaper failed"
         }
     }
 
@@ -151,7 +298,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearLogs() {
         viewModelScope.launch {
             repository.clearLogs()
-            _toast.value = "History cleared"
+            _toast.value = "Execution logs cleared"
+        }
+    }
+
+    fun clearChangeHistory() {
+        viewModelScope.launch {
+            repository.clearChangeHistory()
+            _toast.value = "Change history cleared"
         }
     }
 

@@ -29,7 +29,10 @@ data class DeviceSnapshot(
     val ringerMode: Int = 2,
     val isScreenUnlocked: Boolean = true,
     val smsSender: String = "",
-    val smsBody: String = ""
+    val smsBody: String = "",
+    val lightLux: Float = 100f,
+    val magnetMicroTesla: Float = 45f,
+    val sensorEventActive: Boolean = false
 )
 
 object TriggerMatcher {
@@ -51,7 +54,6 @@ object TriggerMatcher {
         }
         if (!isCooldownElapsed(routine, snapshot.nowMillis)) return false
 
-        // Must actually be relevant to the event that just arrived
         val hasEventCondition = routine.conditions.any { it.type == snapshot.eventType }
         if (!hasEventCondition) return false
 
@@ -65,6 +67,19 @@ object TriggerMatcher {
 
     fun evaluateCondition(cond: RoutineCondition, snapshot: DeviceSnapshot): Boolean {
         return when (cond.type) {
+            ConditionType.SHAKE_PHONE,
+            ConditionType.FLIP_FACE_DOWN,
+            ConditionType.TWIST_GESTURE,
+            ConditionType.PROXIMITY_NEAR,
+            ConditionType.STEP_MOTION,
+            ConditionType.PRESSURE_CHANGE -> snapshot.sensorEventActive && snapshot.eventType == cond.type
+
+            ConditionType.LIGHT_BELOW -> snapshot.lightLux <= cond.intParam.coerceAtLeast(1)
+
+            ConditionType.LIGHT_ABOVE -> snapshot.lightLux >= cond.intParam.coerceAtLeast(10)
+
+            ConditionType.MAGNET_DETECTED -> snapshot.magnetMicroTesla >= 95f
+
             ConditionType.ANDROID_AUTO_CONNECTED -> snapshot.isAndroidAutoConnected
 
             ConditionType.BLUETOOTH_CONNECTED -> {

@@ -7,14 +7,15 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [RoutineEntity::class, ExecutionLogEntity::class],
-    version = 2,
+    entities = [RoutineEntity::class, ExecutionLogEntity::class, ChangeHistoryEntity::class],
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class PulseDatabase : RoomDatabase() {
     abstract fun routineDao(): RoutineDao
     abstract fun logDao(): ExecutionLogDao
+    abstract fun changeHistoryDao(): ChangeHistoryDao
 
     companion object {
         @Volatile

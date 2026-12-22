@@ -7,9 +7,12 @@ import android.content.Context
 import com.pulseroutines.app.data.local.PulseDatabase
 import com.pulseroutines.app.data.preferences.VaultPreferences
 import com.pulseroutines.app.data.repository.RoutineRepository
+import com.pulseroutines.app.engine.DeviceControlHelper
+import com.pulseroutines.app.engine.SensorMonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class PulseRoutinesApp : Application() {
 
@@ -30,9 +33,18 @@ class PulseRoutinesApp : Application() {
         vaultPreferences = VaultPreferences(this)
         routineRepository = RoutineRepository(
             routineDao = database.routineDao(),
-            logDao = database.logDao()
+            logDao = database.logDao(),
+            historyDao = database.changeHistoryDao()
         )
         createNotificationChannels()
+        DeviceControlHelper.registerTorchCallback(this)
+
+        appScope.launch {
+            SensorMonitorService.syncWithRoutines(
+                this@PulseRoutinesApp,
+                routineRepository.getAllRoutinesOnce()
+            )
+        }
     }
 
     private fun createNotificationChannels() {

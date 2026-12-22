@@ -400,13 +400,14 @@ fun RoutineEditorSheet(
                 val defaultInt = when (type) {
                     ActionType.SET_BRIGHTNESS -> 25
                     ActionType.SET_RINGER_MODE -> 1
+                    ActionType.TOGGLE_FLASHLIGHT -> 2
                     ActionType.SEND_LIVE_LOCATION -> LocationSmsResolver.MODE_PREDEFINED
                     else -> 100
                 }
-                val defaultLabel = if (type == ActionType.SEND_LIVE_LOCATION) {
-                    LocationSmsResolver.summarizeLabel(defaultInt, "")
-                } else {
-                    type.displayName
+                val defaultLabel = when (type) {
+                    ActionType.SEND_LIVE_LOCATION -> LocationSmsResolver.summarizeLabel(defaultInt, "")
+                    ActionType.TOGGLE_FLASHLIGHT -> "Toggle flashlight"
+                    else -> type.displayName
                 }
                 actions.add(
                     RoutineAction(
@@ -514,6 +515,38 @@ private fun ConditionCard(
         }
 
         when (cond.type) {
+            ConditionType.SHAKE_PHONE -> {
+                Text("Shake sensitivity", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(11 to "Gentle", 15 to "Normal", 20 to "Hard").forEach { (thresh, label) ->
+                        val active = (if (cond.intParam in 7..35) cond.intParam else 15) == thresh
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .clickable { onUpdate(cond.copy(intParam = thresh, label = "Shake ($label)")) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(label, color = if (active) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            ConditionType.LIGHT_BELOW, ConditionType.LIGHT_ABOVE -> {
+                OutlinedTextField(
+                    value = (if (cond.intParam > 0) cond.intParam else if (cond.type == ConditionType.LIGHT_BELOW) 20 else 500).toString(),
+                    onValueChange = { raw ->
+                        val lux = (raw.filter { it.isDigit() }.toIntOrNull() ?: 20).coerceIn(1, 50_000)
+                        onUpdate(cond.copy(intParam = lux))
+                    },
+                    label = { Text("Light threshold (lux)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             ConditionType.BLUETOOTH_CONNECTED, ConditionType.WIFI_CONNECTED -> {
                 OutlinedTextField(
                     value = cond.textParam,
@@ -740,7 +773,25 @@ private fun ActionCard(
                 }
             }
 
-            ActionType.TOGGLE_FLASHLIGHT, ActionType.TOGGLE_DND -> {
+            ActionType.TOGGLE_FLASHLIGHT -> {
+                val safeMode = if (action.intValue in 0..2) action.intValue else 2
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Off", 1 to "On", 2 to "Toggle (Flip)").forEach { (m, label) ->
+                        val selected = safeMode == m
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.primary else colors.surfaceVariant)
+                                .clickable { onUpdate(action.copy(intValue = m, label = "Flashlight $label")) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(label, color = if (selected) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            ActionType.TOGGLE_DND -> {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (action.boolValue) "Turn ON" else "Turn OFF", color = colors.onSurfaceVariant)
                     Switch(checked = action.boolValue, onCheckedChange = { onUpdate(action.copy(boolValue = it)) })

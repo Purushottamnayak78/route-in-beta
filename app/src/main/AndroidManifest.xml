@@ -2,12 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Notice: NO android.permission.INTERNET is declared!
-         All automation, audio, recordings, and vault data stay 100% local on device. -->
+    <!-- Used strictly for the user-triggered "Check for update" GitHub Releases button.
+         Zero background telemetry, zero analytics, zero cloud sync of user data. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android Auto / Bluetooth car connection triggers -->
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Hardware sensor triggers (step detector, motion, body sensors) -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <!-- SMS keyword trigger & emergency location reply -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
@@ -29,7 +34,7 @@
     <!-- Standalone audio / evidence clip recording -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
-    <!-- Connectivity toggles (legacy API 26-28 & optional panel/settings) -->
+    <!-- Connectivity & system controls -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
@@ -48,6 +53,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -75,6 +81,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.PulseRoutines">
 
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -87,7 +103,6 @@
             </intent-filter>
         </activity>
 
-        <!-- High-contrast Lost Mode return-phone screen shown over lock screen -->
         <activity
             android:name=".LostModeActivity"
             android:excludeFromRecents="true"
@@ -98,7 +113,6 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.PulseRoutines" />
 
-        <!-- In-app camera video recording screen (respects Android privacy indicators) -->
         <activity
             android:name=".VideoCaptureActivity"
             android:excludeFromRecents="true"
@@ -106,13 +120,20 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.PulseRoutines" />
 
-        <!-- Executes IF -> WAIT -> THEN routine steps safely with visible notification -->
         <service
             android:name=".engine.RoutineExecutorService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|location|microphone" />
 
-        <!-- Minimal Device Admin used solely for force-lock screen action -->
+        <service
+            android:name=".engine.SensorMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitors user-configured hardware sensors (gyroscope, accelerometer, proximity, light, magnetometer, barometer) strictly while matching automation routines are enabled." />
+        </service>
+
         <receiver
             android:name=".receivers.RoutineDeviceAdminReceiver"
             android:description="@string/device_admin_description"
@@ -127,7 +148,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Secret SMS keyword trigger (constant-time salted SHA-256 verification) -->
         <receiver
             android:name=".receivers.SmsTriggerReceiver"
             android:exported="true"
@@ -137,7 +157,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Car / Android Auto / Bluetooth device connected triggers -->
         <receiver
             android:name=".receivers.CarBluetoothReceiver"
             android:exported="true">
@@ -150,7 +169,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Charging & low battery triggers -->
         <receiver
             android:name=".receivers.PowerTriggerReceiver"
             android:exported="true">
@@ -161,7 +179,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Boot receiver re-arms scheduled routines -->
         <receiver
             android:name=".receivers.BootCompletedReceiver"
             android:exported="true">

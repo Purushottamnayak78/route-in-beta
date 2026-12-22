@@ -30,6 +30,12 @@ interface RoutineDao {
 
     @Delete
     suspend fun delete(entity: RoutineEntity)
+
+    @Query("DELETE FROM routines WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM routines")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -41,5 +47,20 @@ interface ExecutionLogDao {
     fun observeRecent(): Flow<List<ExecutionLogEntity>>
 
     @Query("DELETE FROM execution_logs")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ChangeHistoryDao {
+    @Insert
+    suspend fun insert(entry: ChangeHistoryEntity): Long
+
+    @Query("SELECT * FROM change_history ORDER BY timestampMillis DESC LIMIT 80")
+    fun observeRecent(): Flow<List<ChangeHistoryEntity>>
+
+    @Query("UPDATE change_history SET isUndone = 1 WHERE id = :id")
+    suspend fun markUndone(id: Long)
+
+    @Query("DELETE FROM change_history")
     suspend fun clearAll()
 }

@@ -3,7 +3,7 @@ package com.pulseroutines.app.domain.model
 enum class ThemeMode(val displayName: String) {
     SYSTEM("System"),
     LIGHT("Light"),
-    DARK("AMOLED Dark")
+    DARK("Dark")
 }
 
 enum class MatchMode(val label: String, val description: String) {
@@ -16,6 +16,17 @@ enum class ConditionType(
     val subtitle: String,
     val category: String
 ) {
+    // Hardware Sensors (works live via SensorMonitorService!)
+    SHAKE_PHONE("Phone shaken", "Gyro / accelerometer shake gesture (set sensitivity)", "Sensors"),
+    FLIP_FACE_DOWN("Flipped face down", "Phone placed screen-down on a flat surface", "Sensors"),
+    TWIST_GESTURE("Double wrist twist", "Quick gyroscope rotation around phone axis", "Sensors"),
+    PROXIMITY_NEAR("Proximity covered", "Hand wave or pocket covers top sensor", "Sensors"),
+    LIGHT_BELOW("Dark room (light lux)", "Ambient light drops below threshold lux", "Sensors"),
+    LIGHT_ABOVE("Bright light (lux)", "Sunlight / bright room above threshold lux", "Sensors"),
+    MAGNET_DETECTED("Magnetic dock / field", "Strong magnetic field near magnetometer", "Sensors"),
+    STEP_MOTION("Walking / step motion", "Step detector senses movement", "Sensors"),
+    PRESSURE_CHANGE("Altitude / barometer", "Air pressure drops or rises (S24 Ultra barometer)", "Sensors"),
+
     // Connections
     ANDROID_AUTO_CONNECTED("Android Auto", "Connected to car display", "Connections"),
     BLUETOOTH_CONNECTED("Bluetooth device", "Specific car stereo or headset connects", "Connections"),
@@ -62,10 +73,8 @@ enum class ActionType(
     val category: String,
     val needsOsNote: String? = null
 ) {
-    // Timing
     DELAY("Wait before next action", "Pause seconds before next step", "Flow"),
 
-    // Sound & Standalone Media
     PLAY_AUDIO_STANDALONE(
         "Play audio file (standalone)",
         "Plays local clip via transient focus — never replaces music player",
@@ -76,23 +85,18 @@ enum class ActionType(
         "Synthesized dual-tone alarm siren (works even on silent)",
         "Sound"
     ),
-    SET_VOLUME(
-        "Set volume level",
-        "Set Alarm, Ring, and Media volume (default 100%)",
-        "Sound"
-    ),
+    SET_VOLUME("Set volume level", "Set Alarm, Ring, and Media volume (%)", "Sound"),
     SET_RINGER_MODE(
         "Sound mode",
         "Switch between Normal, Vibrate, or Silent",
         "Sound",
-        needsOsNote = "Silent mode may require Do Not Disturb access on Android."
+        needsOsNote = "Silent mode may require Do Not Disturb access."
     ),
     SPEAK_TEXT("Read text aloud (TTS)", "Speaks custom message with transient focus", "Sound"),
 
-    // Security & Lost Phone
     SEND_LIVE_LOCATION(
         "Send live location SMS",
-        "Replies with GPS map link, battery %, and timestamp",
+        "Sends fresh GPS link, accuracy & battery % to predefined number(s)",
         "Security"
     ),
     LOCK_SCREEN("Lock screen", "Locks immediately via minimal Device Admin", "Security"),
@@ -117,20 +121,19 @@ enum class ActionType(
         "Security"
     ),
 
-    // Device & Display
     OPEN_APP("Open an app", "Launch any installed app on your phone", "Apps"),
-    TOGGLE_FLASHLIGHT("Flashlight", "Turn camera torch on or off", "Device"),
+    TOGGLE_FLASHLIGHT("Flashlight (On / Off / Toggle)", "Control or flip camera torch state", "Device"),
     SET_BRIGHTNESS(
         "Screen brightness",
         "Sets brightness if Modify System Settings is allowed",
         "Device",
-        needsOsNote = "Requires 'Modify system settings' permission on Android."
+        needsOsNote = "Requires 'Modify system settings' permission."
     ),
     TOGGLE_BATTERY_SAVER(
         "Power saving",
         "Enables directly with ADB privilege or opens Battery Saver",
         "Device",
-        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB; otherwise opens Battery Saver."
+        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB."
     ),
     TOGGLE_DND(
         "Do not disturb",
@@ -141,23 +144,19 @@ enum class ActionType(
     VIBRATE("Vibrate", "Plays a crisp tactile alert pattern", "Device"),
     SHOW_NOTIFICATION("Show notification", "Posts a custom alert notification", "Apps"),
 
-    // Connections
     TOGGLE_WIFI_DATA(
         "Wi-Fi & Mobile data",
         "Toggles Wi-Fi on Android 8–9 or opens Internet panel on 10+",
         "Connections",
-        needsOsNote = "Android 10+ restricts silent background Wi-Fi/Data toggles for security."
+        needsOsNote = "Android 10+ restricts silent background Wi-Fi/Data toggles."
     ),
-    OPEN_BLUETOOTH_PANEL(
-        "Open Bluetooth settings",
-        "Jumps straight to connected Bluetooth devices",
-        "Connections"
-    )
+    OPEN_BLUETOOTH_PANEL("Open Bluetooth settings", "Jumps to connected Bluetooth devices", "Connections")
 }
 
 data class RoutineAction(
     val type: ActionType,
     val durationSeconds: Int = 2,
+    /** For TOGGLE_FLASHLIGHT: 0=OFF, 1=ON, 2=TOGGLE(flip!) */
     val intValue: Int = 100,
     val textValue: String = "",
     val uriString: String = "",
@@ -180,6 +179,13 @@ data class Routine(
     val createdAtMillis: Long = System.currentTimeMillis()
 )
 
+data class UserProfile(
+    val name: String = "",
+    val bio: String = "",
+    val emailOrPhone: String = "",
+    val photoPath: String = ""
+)
+
 data class LostModeProfile(
     val ownerName: String = "",
     val contactPhone: String = "",
@@ -198,4 +204,12 @@ data class VaultRecording(
 data class InstalledAppRef(
     val packageName: String,
     val label: String
+)
+
+data class HardwareSensorInfo(
+    val name: String,
+    val type: Int,
+    val vendor: String,
+    val powerMa: Float,
+    val maxRange: Float
 )

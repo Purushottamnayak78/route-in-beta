@@ -157,8 +157,9 @@ class RoutineExecutorService : Service() {
                 }
 
                 ActionType.TOGGLE_FLASHLIGHT -> {
-                    val ok = DeviceControlHelper.toggleFlashlight(this, action.boolValue)
-                    summaryParts.add(if (ok) "Flashlight ${if (action.boolValue) "ON" else "OFF"}" else "Flashlight unavailable")
+                    val mode = if (action.intValue in 0..2) action.intValue else if (action.boolValue) 1 else 0
+                    val (ok, finalOn) = DeviceControlHelper.toggleFlashlightMode(this, mode)
+                    summaryParts.add(if (ok) "Flashlight ${if (finalOn) "ON" else "OFF"}" else "Flashlight unavailable")
                 }
 
                 ActionType.SET_BRIGHTNESS -> {

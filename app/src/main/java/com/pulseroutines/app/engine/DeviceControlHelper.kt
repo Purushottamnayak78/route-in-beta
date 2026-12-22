@@ -156,10 +156,40 @@ object DeviceControlHelper {
         return "Opened Bluetooth settings"
     }
 
+    @Volatile
+    private var torchEnabledState: Boolean = false
+
+    fun registerTorchCallback(context: Context) {
+        runCatching {
+            val cam = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            cam.registerTorchCallback(
+                object : CameraManager.TorchCallback() {
+                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                        torchEnabledState = enabled
+                    }
+                },
+                null
+            )
+        }
+    }
+
+    /** mode: 0 = OFF, 1 = ON, 2 = TOGGLE (flip current state!) */
+    fun toggleFlashlightMode(context: Context, mode: Int): Pair<Boolean, Boolean> {
+        val target = when (mode) {
+            0 -> false
+            1 -> true
+            else -> !torchEnabledState
+        }
+        val ok = toggleFlashlight(context, target)
+        if (ok) torchEnabledState = target
+        return ok to target
+    }
+
     fun toggleFlashlight(context: Context, enable: Boolean): Boolean = try {
         val cam = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val cameraId = cam.cameraIdList.firstOrNull() ?: return false
         cam.setTorchMode(cameraId, enable)
+        torchEnabledState = enable
         true
     } catch (_: Exception) {
         false

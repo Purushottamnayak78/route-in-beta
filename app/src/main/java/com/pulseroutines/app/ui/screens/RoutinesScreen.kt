@@ -1,9 +1,7 @@
 package com.pulseroutines.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,23 +20,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,169 +50,215 @@ import com.pulseroutines.app.data.repository.OptionalTemplates
 import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
-import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
+import com.pulseroutines.app.ui.components.FrostedGlassCard
+import com.pulseroutines.app.ui.components.bouncyClick
+import com.pulseroutines.app.ui.theme.LocalGlassPalette
 
-/**
- * Clean minimal One UI 7 inspired screen serving both Modes and Routines tabs.
- * Starts completely clean with zero forced templates; optional examples live in Discover.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoutinesScreen(
-    isModesTab: Boolean,
-    itemsList: List<Routine>,
-    hasWallpaperBackup: Boolean,
-    onCreateNew: () -> Unit,
+    allItems: List<Routine>,
+    onCreateNew: (isMode: Boolean) -> Unit,
     onImportTemplate: (Routine) -> Unit,
     onEdit: (Routine) -> Unit,
     onToggle: (Long, Boolean) -> Unit,
     onRunNow: (Routine) -> Unit,
-    onDelete: (Routine) -> Unit,
-    onStopAll: () -> Unit,
-    onRestoreWallpaper: () -> Unit
+    onDelete: (Routine) -> Unit
 ) {
+    val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
+    var showModes by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
+
+    val displayed = remember(allItems, showModes) {
+        allItems.filter { it.isMode == showModes }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Spacious One UI top header
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isModesTab) "Modes" else "Routines",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.onBackground
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (isModesTab) {
-                        "Create custom modes like Sleep, Driving, or Work."
-                    } else {
-                        "Combine multiple IF conditions with any THEN actions."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = onCreateNew,
-                        shape = RoundedCornerShape(99.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isModesTab) "Add mode" else "Create routine")
-                    }
-                    OutlinedButton(
-                        onClick = { showDiscover = true },
-                        shape = RoundedCornerShape(99.dp)
-                    ) {
-                        Icon(Icons.Rounded.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Discover")
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    IconButton(onClick = onStopAll) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = "Stop active audio/siren",
-                            tint = colors.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        // Restore wallpaper banner only when active
-        item {
-            AnimatedVisibility(visible = hasWallpaperBackup) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(colors.primaryContainer)
-                        .clickable(onClick = onRestoreWallpaper)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Restore, contentDescription = null, tint = colors.primary)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Temp wallpaper active", style = MaterialTheme.typography.titleMedium, color = colors.onPrimaryContainer)
-                        Text("Tap to restore original wallpaper", style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer.copy(alpha = 0.8f))
-                    }
-                }
-            }
-        }
-
-        if (itemsList.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 18.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(colors.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isModesTab) Icons.Rounded.Bedtime else Icons.Rounded.Tune,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
+                Column {
                     Text(
-                        text = if (isModesTab) "No modes yet" else "No routines yet",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.onSurface
+                        text = if (showModes) "Modes" else "Routines",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.onBackground
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Build your own from scratch with multiple IF conditions and actions — or browse optional examples in Discover.",
+                        text = "Multi-IF sensors & actions",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = onCreateNew, shape = RoundedCornerShape(99.dp)) {
-                        Text(if (isModesTab) "Create first mode" else "Create first routine")
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(glass.glassSurface)
+                        .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
+                        .bouncyClick { showDiscover = true }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Explore, contentDescription = null, tint = glass.coralBg, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Discover", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                    }
+                }
+            }
+        }
+
+        // Frosted segmented pill switcher: Routines | Modes
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(glass.glassSurface)
+                    .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
+                    .padding(4.dp)
+            ) {
+                listOf(false to "Routines", true to "Modes").forEach { (isModeFlag, label) ->
+                    val selected = showModes == isModeFlag
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (selected) glass.inkTileBg else androidx.compose.ui.graphics.Color.Transparent)
+                            .bouncyClick(scaleDown = 0.96f) { showModes = isModeFlag }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) glass.inkTileFg else colors.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (displayed.isEmpty()) {
+            item {
+                FrostedGlassCard(onClick = { onCreateNew(showModes) }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(glass.coralBg.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (showModes) Icons.Rounded.Bedtime else Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = glass.coralBg,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (showModes) "No modes yet" else "No routines yet",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Tap the coral + button to build from scratch with sensors, Multi-IF rules, and actions — or check Discover.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
                     }
                 }
             }
         } else {
-            items(itemsList, key = { it.id }) { item ->
-                MinimalRoutineCard(
-                    routine = item,
-                    onEdit = { onEdit(item) },
-                    onToggle = { enabled -> onToggle(item.id, enabled) },
-                    onRunNow = { onRunNow(item) },
-                    onDelete = { onDelete(item) }
-                )
+            items(displayed, key = { it.id }) { item ->
+                val icon = when (item.iconKey) {
+                    "car" -> Icons.Rounded.DirectionsCar
+                    "sleep" -> Icons.Rounded.Bedtime
+                    "battery" -> Icons.Rounded.BatterySaver
+                    "flash" -> Icons.Rounded.FlashOn
+                    else -> Icons.Rounded.Tune
+                }
+                FrostedGlassCard(contentPadding = 16.dp, onClick = { onEdit(item) }) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(if (item.isEnabled) glass.coralBg else colors.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (item.isEnabled) glass.coralFg else colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val joiner = if (item.conditionMatchMode == MatchMode.ALL) " & " else " or "
+                            val ifLine = item.conditions.joinToString(joiner) { it.type.displayName }.ifBlank { "No conditions" }
+                            Text(
+                                text = "If $ifLine",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(checked = item.isEnabled, onCheckedChange = { onToggle(item.id, it) })
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${item.conditions.size} IF (${item.conditionMatchMode.label}) • ${item.actions.size} THEN",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.coralBg
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (item.conditions.any { it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank() }) {
+                                Text("Set SMS key", style = MaterialTheme.typography.labelSmall, color = colors.error, modifier = Modifier.padding(end = 6.dp))
+                            }
+                            IconButton(onClick = { onRunNow(item) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Run", tint = glass.coralBg)
+                            }
+                            IconButton(onClick = { onDelete(item) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -237,146 +277,26 @@ fun RoutinesScreen(
             ) {
                 Text("Discover Examples", style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
                 Text(
-                    "Optional starting points — edit every IF and THEN freely after adding.",
+                    "Optional starting points — customize every IF and THEN freely.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(4.dp))
                 OptionalTemplates.all().forEach { template ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(colors.background)
-                            .border(1.dp, colors.outline, RoundedCornerShape(18.dp))
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(template.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                            Text(
-                                template.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = {
-                            showDiscover = false
-                            onImportTemplate(template)
-                        }) {
-                            Text("Use")
+                    FrostedGlassCard(contentPadding = 14.dp, onClick = {
+                        showDiscover = false
+                        onImportTemplate(template)
+                    }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(template.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                Text(template.description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                            }
+                            TextButton(onClick = {
+                                showDiscover = false
+                                onImportTemplate(template)
+                            }) { Text("Use", color = glass.coralBg) }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MinimalRoutineCard(
-    routine: Routine,
-    onEdit: () -> Unit,
-    onToggle: (Boolean) -> Unit,
-    onRunNow: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val icon = when (routine.iconKey) {
-        "car" -> Icons.Rounded.DirectionsCar
-        "sleep" -> Icons.Rounded.Bedtime
-        "battery" -> Icons.Rounded.BatterySaver
-        else -> Icons.Rounded.Tune
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.outline, RoundedCornerShape(22.dp))
-            .clickable(onClick = onEdit)
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (routine.isEnabled) colors.primaryContainer else colors.surfaceVariant
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (routine.isEnabled) colors.primary else colors.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = routine.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val ifSummary = if (routine.conditions.isEmpty()) {
-                    "No conditions"
-                } else {
-                    val joiner = if (routine.conditionMatchMode == MatchMode.ALL) " & " else " or "
-                    routine.conditions.joinToString(joiner) { it.type.displayName }
-                }
-                Text(
-                    text = "If $ifSummary",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Switch(checked = routine.isEnabled, onCheckedChange = onToggle)
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "${routine.conditions.size} IF (${routine.conditionMatchMode.label}) • ${routine.actions.size} THEN",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.primary
-            )
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (routine.conditions.any { it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank() }) {
-                    Text(
-                        text = "Set SMS key",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.error,
-                        modifier = Modifier.padding(end = 6.dp)
-                    )
-                }
-                IconButton(onClick = onRunNow, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Run now", tint = colors.primary)
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
         }
