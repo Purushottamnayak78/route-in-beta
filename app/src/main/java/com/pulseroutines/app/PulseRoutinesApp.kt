@@ -1,0 +1,70 @@
+package com.pulseroutines.app
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import com.pulseroutines.app.data.local.PulseDatabase
+import com.pulseroutines.app.data.preferences.VaultPreferences
+import com.pulseroutines.app.data.repository.RoutineRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class PulseRoutinesApp : Application() {
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    lateinit var database: PulseDatabase
+        private set
+
+    lateinit var vaultPreferences: VaultPreferences
+        private set
+
+    lateinit var routineRepository: RoutineRepository
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        database = PulseDatabase.getInstance(this)
+        vaultPreferences = VaultPreferences(this)
+        routineRepository = RoutineRepository(
+            routineDao = database.routineDao(),
+            logDao = database.logDao(),
+            vaultPreferences = vaultPreferences
+        )
+
+        createNotificationChannels()
+
+        appScope.launch {
+            routineRepository.seedStarterRoutinesIfNeeded()
+        }
+    }
+
+    private fun createNotificationChannels() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val runner = NotificationChannel(
+            RUNNER_CHANNEL_ID,
+            getString(R.string.channel_runner_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.channel_runner_desc)
+            setShowBadge(false)
+        }
+        val alerts = NotificationChannel(
+            ALERT_CHANNEL_ID,
+            getString(R.string.channel_alert_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = getString(R.string.channel_alert_desc)
+        }
+        manager.createNotificationChannel(runner)
+        manager.createNotificationChannel(alerts)
+    }
+
+    companion object {
+        const val RUNNER_CHANNEL_ID = "pulse_runner_channel"
+        const val ALERT_CHANNEL_ID = "pulse_alert_channel"
+    }
+}

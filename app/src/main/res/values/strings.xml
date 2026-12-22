@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PulseRoutines</string>
+    <string name="device_admin_label">PulseRoutines Lock Screen</string>
+    <string name="device_admin_description">Allows your automated routines (such as Lost Phone SMS mode) to lock the screen immediately. No wipe or password-reset permissions are requested.</string>
+    <string name="channel_runner_name">Routine Execution</string>
+    <string name="channel_runner_desc">Shows progress when a PulseRoutine is running, playing standalone audio, or recording a clip.</string>
+    <string name="channel_alert_name">Routine Alerts</string>
+    <string name="channel_alert_desc">Important alerts for Lost Mode, quick-settings prompts, and security events.</string>
+</resources>

@@ -1,0 +1,49 @@
+name: Publish APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout APK branch
+        uses: actions/checkout@v4
+        with:
+          ref: apk-download
+
+      - name: Verify APK file exists
+        run: |
+          ls -lh PulseRoutines-debug.apk
+          SHA=$(sha256sum PulseRoutines-debug.apk | awk '{print $1}')
+          echo "APK_SHA=$SHA" >> "$GITHUB_ENV"
+
+      - name: Create or update GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          cat > /tmp/release_notes.md <<EOF
+          Download **PulseRoutines-debug.apk** below to install directly on Android 8.0+ (API 26+).
+
+          - **SHA-256**: \`${APK_SHA}\`
+          - **Standalone & Offline**: Zero \`INTERNET\` permission. Works completely on-device with no server or GitHub dependency after installing.
+          - **Security**: Hardware-backed Android Keystore AES-256-GCM owner vault, salted SHA-256 SMS passphrase hashes, minimal \`<force-lock />\` Device Admin.
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PulseRoutines-debug.apk --clobber
+          else
+            gh release create "$TAG" PulseRoutines-debug.apk \
+              --title "PulseRoutines $TAG (Android APK)" \
+              --notes-file /tmp/release_notes.md \
+              --latest
+          fi
