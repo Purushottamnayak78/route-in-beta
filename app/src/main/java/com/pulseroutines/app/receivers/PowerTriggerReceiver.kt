@@ -4,33 +4,32 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.pulseroutines.app.PulseRoutinesApp
-import com.pulseroutines.app.domain.model.TriggerType
+import com.pulseroutines.app.domain.model.ConditionType
+import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.engine.RoutineExecutorService
 import com.pulseroutines.app.engine.TriggerMatcher
 import kotlinx.coroutines.launch
 
 class PowerTriggerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val type = when (intent.action) {
-            Intent.ACTION_POWER_CONNECTED -> TriggerType.CHARGING_CONNECTED
-            Intent.ACTION_BATTERY_LOW -> TriggerType.BATTERY_LOW
+        val (eventType, label, isLow) = when (intent.action) {
+            Intent.ACTION_POWER_CONNECTED -> Triple(ConditionType.CHARGING_CONNECTED, "Charger connected", false)
+            Intent.ACTION_BATTERY_LOW -> Triple(ConditionType.BATTERY_LOW, "Battery low", true)
             else -> return
         }
-        val label = if (type == TriggerType.CHARGING_CONNECTED) "Charger connected" else "Battery low"
         val pendingResult = goAsync()
         val app = context.applicationContext as PulseRoutinesApp
         app.appScope.launch {
             try {
-                val now = System.currentTimeMillis()
-                val routines = app.routineRepository.getAllRoutinesOnce()
-                routines
-                    .filter { TriggerMatcher.matchesSimpleTrigger(it, type, now) }
+                val snapshot = DeviceControlHelper.buildCurrentSnapshot(
+                    context = app,
+                    eventType = eventType,
+                    isBatteryLowEvent = isLow
+                )
+                app.routineRepository.getAllRoutinesOnce()
+                    .filter { TriggerMatcher.shouldTrigger(it, snapshot) }
                     .forEach { routine ->
-                        RoutineExecutorService.startRoutine(
-                            context = app,
-                            routineId = routine.id,
-                            triggerLabel = label
-                        )
+                        RoutineExecutorService.startRoutine(app, routine.id, label)
                     }
             } finally {
                 pendingResult.finish()

@@ -1,76 +1,84 @@
 package com.pulseroutines.app.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.pulseroutines.app.domain.model.ThemeMode
 
-val ObsidianBg = Color(0xFF070A12)
-val ObsidianSurface = Color(0xFF101626)
-val ObsidianSurfaceHigh = Color(0xFF172038)
-val CardBorder = Color(0xFF23304F)
-
-val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
-
-val TealAccent = Color(0xFF2DD4BF)
-val TealContainer = Color(0xFF0C2A2B)
-val VioletAccent = Color(0xFF8B5CF6)
-val VioletContainer = Color(0xFF1F163D)
-val CoralAlert = Color(0xFFFB7185)
-val CoralContainer = Color(0xFF331422)
-val AmberAccent = Color(0xFFFBBF24)
-val AmberContainer = Color(0xFF2B210E)
-
-private val PulseDarkScheme = darkColorScheme(
-    primary = TealAccent,
-    onPrimary = ObsidianBg,
-    primaryContainer = TealContainer,
-    onPrimaryContainer = TextPrimary,
-    secondary = VioletAccent,
-    onSecondary = ObsidianBg,
-    background = ObsidianBg,
-    onBackground = TextPrimary,
-    surface = ObsidianSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = ObsidianSurfaceHigh,
-    onSurfaceVariant = TextSecondary,
-    outline = CardBorder,
-    error = CoralAlert,
-    errorContainer = CoralContainer
+// Clean One UI Light palette
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF1A73E8),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE8F0FE),
+    onPrimaryContainer = Color(0xFF174EA6),
+    secondary = Color(0xFF4F6D7A),
+    onSecondary = Color(0xFFFFFFFF),
+    background = Color(0xFFF2F2F7),
+    onBackground = Color(0xFF111827),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF111827),
+    surfaceVariant = Color(0xFFEAECEF),
+    onSurfaceVariant = Color(0xFF5F6368),
+    outline = Color(0xFFE2E5EA),
+    error = Color(0xFFDC2626),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF991B1B)
 )
 
-private val PulseTypography = Typography(
+// Pure AMOLED True Black palette (optimized for Galaxy S24 Ultra LTPO display)
+private val AmoledDarkColors = darkColorScheme(
+    primary = Color(0xFF5B9BFF),
+    onPrimary = Color(0xFF001A43),
+    primaryContainer = Color(0xFF122646),
+    onPrimaryContainer = Color(0xFFC2DCFF),
+    secondary = Color(0xFF94A3B8),
+    onSecondary = Color(0xFF0F172A),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF4F4F5),
+    surface = Color(0xFF161618),
+    onSurface = Color(0xFFF4F4F5),
+    surfaceVariant = Color(0xFF232326),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    outline = Color(0xFF2C2C30),
+    error = Color(0xFFF87171),
+    errorContainer = Color(0xFF3A1616),
+    onErrorContainer = Color(0xFFFCA5A5)
+)
+
+private val MinimalTypography = Typography(
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        letterSpacing = (-0.5).sp
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 21.sp,
-        lineHeight = 27.sp
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp
+        fontSize = 17.sp,
+        lineHeight = 22.sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
-        lineHeight = 21.sp
+        lineHeight = 20.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -99,17 +107,25 @@ private val PulseTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 10.sp,
+        fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.5.sp
+        letterSpacing = 0.2.sp
     )
 )
 
 @Composable
-fun PulseRoutinesTheme(content: @Composable () -> Unit) {
+fun PulseRoutinesTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    content: @Composable () -> Unit
+) {
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     MaterialTheme(
-        colorScheme = PulseDarkScheme,
-        typography = PulseTypography,
+        colorScheme = if (useDark) AmoledDarkColors else LightColors,
+        typography = MinimalTypography,
         content = content
     )
 }

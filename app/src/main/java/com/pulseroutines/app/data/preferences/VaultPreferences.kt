@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pulseroutines.app.domain.model.LostModeProfile
+import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.security.KeystoreCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -15,10 +16,6 @@ import kotlinx.coroutines.flow.map
 
 private val Context.vaultDataStore: DataStore<Preferences> by preferencesDataStore(name = "pulse_vault_prefs")
 
-/**
- * Stores sensitive Lost-Mode owner contact fields encrypted via hardware-backed
- * AndroidKeyStore AES-256-GCM ([KeystoreCipher]).
- */
 class VaultPreferences(private val context: Context) {
 
     private object Keys {
@@ -28,7 +25,12 @@ class VaultPreferences(private val context: Context) {
         val REWARD_NOTE_ENC = stringPreferencesKey("reward_note_enc")
         val LOST_MODE_ACTIVE = booleanPreferencesKey("lost_mode_active")
         val HAS_WALLPAPER_BACKUP = booleanPreferencesKey("has_wallpaper_backup")
-        val SEEDED_DEFAULTS = booleanPreferencesKey("seeded_defaults")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    val themeModeFlow: Flow<ThemeMode> = context.vaultDataStore.data.map { prefs ->
+        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
     }
 
     val lostModeProfileFlow: Flow<LostModeProfile> = context.vaultDataStore.data.map { prefs ->
@@ -51,6 +53,10 @@ class VaultPreferences(private val context: Context) {
 
     suspend fun getLostModeProfile(): LostModeProfile = lostModeProfileFlow.first()
 
+    suspend fun saveThemeMode(mode: ThemeMode) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.THEME_MODE] = mode.name }
+    }
+
     suspend fun saveLostModeProfile(profile: LostModeProfile) {
         context.vaultDataStore.edit { prefs ->
             prefs[Keys.OWNER_NAME_ENC] = KeystoreCipher.encrypt(profile.ownerName.trim())
@@ -66,12 +72,5 @@ class VaultPreferences(private val context: Context) {
 
     suspend fun setHasWallpaperBackup(exists: Boolean) {
         context.vaultDataStore.edit { prefs -> prefs[Keys.HAS_WALLPAPER_BACKUP] = exists }
-    }
-
-    suspend fun hasSeededDefaults(): Boolean =
-        context.vaultDataStore.data.first()[Keys.SEEDED_DEFAULTS] ?: false
-
-    suspend fun markSeededDefaults() {
-        context.vaultDataStore.edit { prefs -> prefs[Keys.SEEDED_DEFAULTS] = true }
     }
 }

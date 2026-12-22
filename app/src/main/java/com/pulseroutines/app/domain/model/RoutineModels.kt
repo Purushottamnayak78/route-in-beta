@@ -1,123 +1,164 @@
 package com.pulseroutines.app.domain.model
 
-enum class TriggerType(
+enum class ThemeMode(val displayName: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("AMOLED Dark")
+}
+
+enum class MatchMode(val label: String, val description: String) {
+    ALL("ALL (AND)", "Trigger only when every IF condition is true"),
+    ANY("ANY (OR)", "Trigger when any single IF condition is true")
+}
+
+enum class ConditionType(
     val displayName: String,
     val subtitle: String,
     val category: String
 ) {
-    ANDROID_AUTO_CONNECTED(
-        "Android Auto Connected",
-        "When phone connects to your car display",
-        "Driving"
-    ),
-    BLUETOOTH_CONNECTED(
-        "Bluetooth Device Connected",
-        "When a specific car or speaker connects",
-        "Connections"
-    ),
-    SMS_KEYWORD(
-        "Secret SMS Received",
-        "When a message contains your hashed passphrase",
-        "Security"
-    ),
-    HEADPHONES_CONNECTED(
-        "Headphones Connected",
-        "When wired headset plugs in",
-        "Connections"
-    ),
-    CHARGING_CONNECTED(
-        "Charging Started",
-        "When power cable is connected",
-        "Battery"
-    ),
-    BATTERY_LOW(
-        "Battery Low",
-        "When system triggers low battery alert",
-        "Battery"
-    ),
-    MANUAL(
-        "Manual Quick-Run",
-        "Run anytime with one tap inside the app",
-        "Everyday"
-    )
+    // Connections
+    ANDROID_AUTO_CONNECTED("Android Auto", "Connected to car display", "Connections"),
+    BLUETOOTH_CONNECTED("Bluetooth device", "Specific car stereo or headset connects", "Connections"),
+    WIFI_CONNECTED("Wi-Fi connected", "Connected to Wi-Fi (optional network name)", "Connections"),
+    HEADPHONES_CONNECTED("Wired headphones", "Headset plugged into device", "Connections"),
+
+    // Time & Schedule
+    TIME_PERIOD("Time period", "Active during start–end time (supports overnight)", "Time"),
+
+    // Battery & Power
+    CHARGING_CONNECTED("Charging", "Device is plugged in / charging", "Battery"),
+    BATTERY_BELOW("Battery below %", "Battery level drops below threshold", "Battery"),
+    BATTERY_ABOVE("Battery above %", "Battery level rises above threshold", "Battery"),
+    BATTERY_LOW("Battery low alert", "System triggers low-battery broadcast", "Battery"),
+
+    // Device & Sound
+    RINGER_MODE("Sound mode", "Normal, Vibrate, or Silent ringer", "Device"),
+    SCREEN_STATE("Screen state", "When screen is locked or unlocked", "Device"),
+
+    // Security & Messages
+    SMS_KEYWORD("Secret SMS received", "Hashed passphrase from trusted sender", "Security"),
+
+    // Manual
+    MANUAL("Start manually", "Run whenever you tap the routine", "Everyday")
 }
+
+data class RoutineCondition(
+    val type: ConditionType,
+    val textParam: String = "",
+    val intParam: Int = 0,
+    val startMinute: Int = 19 * 60,
+    val endMinute: Int = 7 * 60,
+    val daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
+    val boolParam: Boolean = true,
+    val secretSalt: String = "",
+    val secretHash: String = "",
+    val trustedSenders: Set<String> = emptySet(),
+    val label: String = ""
+)
 
 enum class ActionType(
     val displayName: String,
     val shortDescription: String,
+    val category: String,
     val needsOsNote: String? = null
 ) {
-    DELAY(
-        "Wait / Delay",
-        "Pause for a set number of seconds before the next step"
-    ),
+    // Timing
+    DELAY("Wait before next action", "Pause seconds before next step", "Flow"),
+
+    // Sound & Standalone Media
     PLAY_AUDIO_STANDALONE(
-        "Play Audio File (Standalone)",
-        "Plays your selected clip using transient audio focus without opening or replacing your music player"
-    ),
-    SEND_LIVE_LOCATION(
-        "Send Live Location SMS",
-        "Replies with GPS coordinates link, battery %, and timestamp"
-    ),
-    LOCK_SCREEN(
-        "Lock Screen",
-        "Immediately locks the phone using minimal Device Admin"
-    ),
-    MAX_VOLUME(
-        "Set Volume to Maximum",
-        "Raises Alarm, Ring, and Media volumes to 100%"
+        "Play audio file (standalone)",
+        "Plays local clip via transient focus — never replaces music player",
+        "Sound"
     ),
     PLAY_SIREN(
-        "Play Emergency Siren",
-        "Synthesized dual-tone alarm siren (works even on silent)"
+        "Play emergency siren",
+        "Synthesized dual-tone alarm siren (works even on silent)",
+        "Sound"
     ),
+    SET_VOLUME(
+        "Set volume level",
+        "Set Alarm, Ring, and Media volume (default 100%)",
+        "Sound"
+    ),
+    SET_RINGER_MODE(
+        "Sound mode",
+        "Switch between Normal, Vibrate, or Silent",
+        "Sound",
+        needsOsNote = "Silent mode may require Do Not Disturb access on Android."
+    ),
+    SPEAK_TEXT("Read text aloud (TTS)", "Speaks custom message with transient focus", "Sound"),
+
+    // Security & Lost Phone
+    SEND_LIVE_LOCATION(
+        "Send live location SMS",
+        "Replies with GPS map link, battery %, and timestamp",
+        "Security"
+    ),
+    LOCK_SCREEN("Lock screen", "Locks immediately via minimal Device Admin", "Security"),
     SET_LOST_WALLPAPER(
-        "Apply Lost-Mode Wallpaper",
-        "Temporarily sets wallpaper with your return details (auto-backup)"
+        "Set temporary lost wallpaper",
+        "Displays return details & backs up original wallpaper",
+        "Security"
     ),
     SHOW_LOST_SCREEN(
-        "Show Return-Phone Screen",
-        "Full-screen owner contact card visible over lock screen"
-    ),
-    TOGGLE_BATTERY_SAVER(
-        "Toggle Battery Saver",
-        "Attempts Battery Saver toggle or opens Battery Saver screen",
-        needsOsNote = "Automatic only if WRITE_SECURE_SETTINGS is granted via ADB; otherwise opens Battery Saver settings."
-    ),
-    TOGGLE_WIFI_DATA(
-        "Wi-Fi & Mobile Data On",
-        "Enables Wi-Fi on Android 8–9 or opens Internet panel on Android 10+",
-        needsOsNote = "Android 10+ restricts silent background Wi-Fi/Data toggles for security; opens quick panel or prompts."
-    ),
-    TOGGLE_FLASHLIGHT(
-        "Flashlight On / Off",
-        "Turns camera torch on or off natively"
+        "Show return-phone card",
+        "Full-screen owner contact overlay above lock screen",
+        "Security"
     ),
     RECORD_AUDIO(
-        "Record Audio Clip",
-        "Records private .m4a clip into encrypted app storage (visible mic indicator)"
+        "Record audio clip",
+        "Saves private .m4a inside app vault (visible mic indicator)",
+        "Security"
     ),
     RECORD_VIDEO(
-        "Record Video Clip",
-        "Opens camera recorder and saves privately in app vault"
+        "Record video clip",
+        "Opens camera & saves privately inside app vault",
+        "Security"
     ),
-    SPEAK_TEXT(
-        "Speak Message (TTS)",
-        "Reads custom text aloud using transient focus"
+
+    // Device & Display
+    OPEN_APP("Open an app", "Launch any installed app on your phone", "Apps"),
+    TOGGLE_FLASHLIGHT("Flashlight", "Turn camera torch on or off", "Device"),
+    SET_BRIGHTNESS(
+        "Screen brightness",
+        "Sets brightness if Modify System Settings is allowed",
+        "Device",
+        needsOsNote = "Requires 'Modify system settings' permission on Android."
     ),
-    VIBRATE(
-        "Vibrate Alert",
-        "Triggers a strong vibration pattern"
+    TOGGLE_BATTERY_SAVER(
+        "Power saving",
+        "Enables directly with ADB privilege or opens Battery Saver",
+        "Device",
+        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB; otherwise opens Battery Saver."
     ),
-    SHOW_NOTIFICATION(
-        "Show Alert Notification",
-        "Posts a high-priority status notification"
+    TOGGLE_DND(
+        "Do not disturb",
+        "Toggles DND when Notification Policy access is granted",
+        "Device",
+        needsOsNote = "Requires Do Not Disturb access permission."
+    ),
+    VIBRATE("Vibrate", "Plays a crisp tactile alert pattern", "Device"),
+    SHOW_NOTIFICATION("Show notification", "Posts a custom alert notification", "Apps"),
+
+    // Connections
+    TOGGLE_WIFI_DATA(
+        "Wi-Fi & Mobile data",
+        "Toggles Wi-Fi on Android 8–9 or opens Internet panel on 10+",
+        "Connections",
+        needsOsNote = "Android 10+ restricts silent background Wi-Fi/Data toggles for security."
+    ),
+    OPEN_BLUETOOTH_PANEL(
+        "Open Bluetooth settings",
+        "Jumps straight to connected Bluetooth devices",
+        "Connections"
     )
 }
 
 data class RoutineAction(
     val type: ActionType,
     val durationSeconds: Int = 2,
+    val intValue: Int = 100,
     val textValue: String = "",
     val uriString: String = "",
     val boolValue: Boolean = true,
@@ -127,16 +168,14 @@ data class RoutineAction(
 data class Routine(
     val id: Long = 0L,
     val name: String,
-    val description: String,
-    val iconKey: String = "car",
+    val description: String = "",
+    val isMode: Boolean = false,
+    val iconKey: String = "routine",
     val isEnabled: Boolean = true,
-    val triggerType: TriggerType,
-    val triggerParam: String = "",
-    val triggerSecretSalt: String = "",
-    val triggerSecretHash: String = "",
-    val trustedSenders: Set<String> = emptySet(),
+    val conditionMatchMode: MatchMode = MatchMode.ALL,
+    val conditions: List<RoutineCondition> = emptyList(),
+    val actions: List<RoutineAction> = emptyList(),
     val cooldownSeconds: Int = 30,
-    val actions: List<RoutineAction>,
     val lastTriggeredMillis: Long = 0L,
     val createdAtMillis: Long = System.currentTimeMillis()
 )
@@ -154,4 +193,9 @@ data class VaultRecording(
     val isVideo: Boolean,
     val sizeBytes: Long,
     val createdAtMillis: Long
+)
+
+data class InstalledAppRef(
+    val packageName: String,
+    val label: String
 )

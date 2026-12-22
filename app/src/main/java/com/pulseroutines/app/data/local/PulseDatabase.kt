@@ -8,7 +8,7 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [RoutineEntity::class, ExecutionLogEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -26,7 +26,10 @@ abstract class PulseDatabase : RoomDatabase() {
                     context.applicationContext,
                     PulseDatabase::class.java,
                     "pulseroutines.db"
-                ).build().also { instance = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { instance = it }
             }
     }
 }

@@ -16,13 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,16 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pulseroutines.app.domain.model.LostModeProfile
-import com.pulseroutines.app.ui.theme.AmberAccent
-import com.pulseroutines.app.ui.theme.CardBorder
-import com.pulseroutines.app.ui.theme.CoralAlert
-import com.pulseroutines.app.ui.theme.ObsidianBg
-import com.pulseroutines.app.ui.theme.ObsidianSurface
-import com.pulseroutines.app.ui.theme.ObsidianSurfaceHigh
-import com.pulseroutines.app.ui.theme.TealAccent
-import com.pulseroutines.app.ui.theme.TextMuted
-import com.pulseroutines.app.ui.theme.TextPrimary
-import com.pulseroutines.app.ui.theme.TextSecondary
 
 @Composable
 fun LostModeScreen(
@@ -62,6 +51,7 @@ fun LostModeScreen(
     onStopSiren: () -> Unit,
     onPreviewLostScreen: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     var ownerName by remember { mutableStateOf(profile.ownerName) }
     var contactPhone by remember { mutableStateOf(profile.contactPhone) }
     var message by remember { mutableStateOf(profile.message) }
@@ -74,58 +64,45 @@ fun LostModeScreen(
         if (rewardNote.isEmpty() && profile.rewardNote.isNotEmpty()) rewardNote = profile.rewardNote
     }
 
-    val currentDraft = LostModeProfile(ownerName, contactPhone, message, rewardNote)
+    val draft = LostModeProfile(ownerName, contactPhone, message, rewardNote)
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(colors.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Lost Mode", style = MaterialTheme.typography.headlineLarge, color = TextPrimary)
+            Text("Lost Mode", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Encrypted owner return card & emergency siren",
+                "Return wallpaper, emergency siren, and encrypted owner details.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = colors.onSurfaceVariant
             )
         }
 
-        // Live preview card
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(ObsidianSurface)
-                    .border(1.5.dp, TealAccent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("TEMP WALLPAPER PREVIEW", style = MaterialTheme.typography.labelSmall, color = CoralAlert)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = ownerName.ifBlank { "Your Name" },
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = TextPrimary
-                )
-                Text(
-                    text = contactPhone.ifBlank { "+91 ••••••••••" },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TealAccent
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
-                )
+                Text("PREVIEW", style = MaterialTheme.typography.labelSmall, color = colors.error)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(ownerName.ifBlank { "Your Name" }, style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
+                Text(contactPhone.ifBlank { "Callback Number" }, style = MaterialTheme.typography.titleLarge, color = colors.primary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
                 if (rewardNote.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(rewardNote, style = MaterialTheme.typography.labelMedium, color = AmberAccent)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(rewardNote, style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 }
             }
         }
@@ -134,25 +111,21 @@ fun LostModeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(ObsidianSurface)
-                    .border(1.dp, CardBorder, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = TealAccent)
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = colors.primary)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        "Stored encrypted with Android Keystore AES-256",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted
-                    )
+                    Text("Encrypted with Android Keystore AES-256", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
                 OutlinedTextField(
                     value = ownerName,
                     onValueChange = { ownerName = it },
-                    label = { Text("Owner Name") },
+                    label = { Text("Owner name") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -160,7 +133,7 @@ fun LostModeScreen(
                 OutlinedTextField(
                     value = contactPhone,
                     onValueChange = { contactPhone = it },
-                    label = { Text("Alternate Callback Phone") },
+                    label = { Text("Callback phone number") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -168,54 +141,36 @@ fun LostModeScreen(
                 OutlinedTextField(
                     value = message,
                     onValueChange = { message = it },
-                    label = { Text("Return Message") },
+                    label = { Text("Return message") },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = rewardNote,
                     onValueChange = { rewardNote = it },
-                    label = { Text("Optional Reward / Note") },
+                    label = { Text("Optional reward / note") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
-                    onClick = { onSaveProfile(currentDraft) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TealAccent,
-                        contentColor = ObsidianBg
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
+                    onClick = { onSaveProfile(draft) },
+                    shape = RoundedCornerShape(99.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("Save Encrypted Details")
+                    Text("Save encrypted details")
                 }
             }
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { onApplyWallpaper(currentDraft) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.Wallpaper, contentDescription = null, tint = TealAccent)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { onApplyWallpaper(draft) }, shape = RoundedCornerShape(99.dp), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.Wallpaper, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Test Wallpaper", color = TealAccent)
+                    Text("Test wallpaper")
                 }
-                OutlinedButton(
-                    onClick = onRestoreWallpaper,
-                    enabled = hasWallpaperBackup,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
+                OutlinedButton(onClick = onRestoreWallpaper, enabled = hasWallpaperBackup, shape = RoundedCornerShape(99.dp), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Restore, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Restore")
@@ -224,44 +179,27 @@ fun LostModeScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onTestSiren,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = CoralAlert)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onTestSiren, shape = RoundedCornerShape(99.dp), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, tint = colors.error)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("5s Siren Test", color = CoralAlert)
+                    Text("5s siren", color = colors.error)
                 }
-                OutlinedButton(
-                    onClick = onStopSiren,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.VolumeOff, contentDescription = null)
+                OutlinedButton(onClick = onStopSiren, shape = RoundedCornerShape(99.dp), modifier = Modifier.weight(1f)) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Stop Audio")
+                    Text("Stop audio")
                 }
             }
         }
 
         item {
-            Button(
+            OutlinedButton(
                 onClick = onPreviewLostScreen,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = ObsidianSurfaceHigh,
-                    contentColor = TextPrimary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+                shape = RoundedCornerShape(99.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                Text("Preview Full-Screen Return Card")
+                Text("Preview full-screen return card")
             }
         }
     }

@@ -4,18 +4,22 @@ import com.pulseroutines.app.data.local.ExecutionLogDao
 import com.pulseroutines.app.data.local.ExecutionLogEntity
 import com.pulseroutines.app.data.local.RoutineDao
 import com.pulseroutines.app.data.local.RoutineEntity
-import com.pulseroutines.app.data.preferences.VaultPreferences
 import com.pulseroutines.app.domain.model.ActionType
+import com.pulseroutines.app.domain.model.ConditionType
+import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.domain.model.RoutineAction
-import com.pulseroutines.app.domain.model.TriggerType
+import com.pulseroutines.app.domain.model.RoutineCondition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/**
+ * Stores user-created Modes & Routines cleanly with NO forced pre-seeded clutter.
+ * Optional inspiration templates live in [OptionalTemplates] for users to import manually.
+ */
 class RoutineRepository(
     private val routineDao: RoutineDao,
-    private val logDao: ExecutionLogDao,
-    private val vaultPreferences: VaultPreferences
+    private val logDao: ExecutionLogDao
 ) {
     val routinesFlow: Flow<List<Routine>> =
         routineDao.observeAll().map { list -> list.map { it.toDomain() } }
@@ -71,79 +75,74 @@ class RoutineRepository(
     suspend fun clearLogs() {
         logDao.clearAll()
     }
+}
 
-    suspend fun seedStarterRoutinesIfNeeded() {
-        if (vaultPreferences.hasSeededDefaults()) return
-        val existing = routineDao.getAllOnce()
-        if (existing.isEmpty()) {
-            // 1. Standalone Android Auto audio clip (does NOT open/hijack music player)
-            routineDao.insert(
-                RoutineEntity.fromDomain(
-                    Routine(
-                        name = "Car Welcome Audio",
-                        description = "Waits 2s after Android Auto connects, plays your custom audio clip standalone, then lets your music player resume.",
-                        iconKey = "car",
-                        isEnabled = false,
-                        triggerType = TriggerType.ANDROID_AUTO_CONNECTED,
-                        cooldownSeconds = 60,
-                        actions = listOf(
-                            RoutineAction(ActionType.DELAY, durationSeconds = 2, label = "Wait 2 sec"),
-                            RoutineAction(
-                                ActionType.PLAY_AUDIO_STANDALONE,
-                                durationSeconds = 0,
-                                label = "Pick your audio file"
-                            )
-                        )
-                    )
-                )
+/**
+ * Optional Discover templates — never auto-added to your Routines list unless tapped!
+ */
+object OptionalTemplates {
+    fun all(): List<Routine> = listOf(
+        Routine(
+            name = "Car Welcome Audio",
+            description = "Android Auto connected → wait 2s → play audio clip standalone (music resumes after).",
+            iconKey = "car",
+            isEnabled = false,
+            conditionMatchMode = MatchMode.ALL,
+            conditions = listOf(RoutineCondition(ConditionType.ANDROID_AUTO_CONNECTED)),
+            actions = listOf(
+                RoutineAction(ActionType.DELAY, durationSeconds = 2, label = "Wait 2s"),
+                RoutineAction(ActionType.PLAY_AUDIO_STANDALONE, label = "Pick audio file")
             )
-
-            // 2. Anti-Theft / Lost Phone Emergency SMS Suite
-            routineDao.insert(
-                RoutineEntity.fromDomain(
-                    Routine(
-                        name = "Lost Phone Rescue",
-                        description = "Secret SMS sends live GPS link, locks screen, sets max volume, shows return wallpaper, sounds 2-min siren, and records 30s audio.",
-                        iconKey = "shield",
-                        isEnabled = false,
-                        triggerType = TriggerType.SMS_KEYWORD,
-                        cooldownSeconds = 45,
-                        actions = listOf(
-                            RoutineAction(ActionType.SEND_LIVE_LOCATION, label = "Reply live GPS SMS"),
-                            RoutineAction(ActionType.LOCK_SCREEN, label = "Force lock screen"),
-                            RoutineAction(ActionType.MAX_VOLUME, label = "All volumes 100%"),
-                            RoutineAction(ActionType.SET_LOST_WALLPAPER, label = "Return-me wallpaper"),
-                            RoutineAction(ActionType.SHOW_LOST_SCREEN, label = "Lock screen owner card"),
-                            RoutineAction(ActionType.TOGGLE_BATTERY_SAVER, label = "Battery Saver"),
-                            RoutineAction(ActionType.TOGGLE_WIFI_DATA, label = "Wi-Fi & Data panel"),
-                            RoutineAction(ActionType.PLAY_SIREN, durationSeconds = 120, label = "2-min alarm siren"),
-                            RoutineAction(ActionType.RECORD_AUDIO, durationSeconds = 30, label = "30s private audio clip")
-                        )
-                    )
-                )
+        ),
+        Routine(
+            name = "Lost Phone Rescue",
+            description = "Secret SMS → live GPS reply, lock screen, max volume, temp wallpaper, 2-min siren, 30s audio.",
+            iconKey = "shield",
+            isEnabled = false,
+            conditionMatchMode = MatchMode.ALL,
+            conditions = listOf(RoutineCondition(ConditionType.SMS_KEYWORD)),
+            actions = listOf(
+                RoutineAction(ActionType.SEND_LIVE_LOCATION, label = "Reply live GPS"),
+                RoutineAction(ActionType.LOCK_SCREEN, label = "Lock screen"),
+                RoutineAction(ActionType.SET_VOLUME, intValue = 100, label = "Volume 100%"),
+                RoutineAction(ActionType.SET_LOST_WALLPAPER, label = "Lost wallpaper"),
+                RoutineAction(ActionType.SHOW_LOST_SCREEN, label = "Return card"),
+                RoutineAction(ActionType.TOGGLE_BATTERY_SAVER, label = "Power saving"),
+                RoutineAction(ActionType.TOGGLE_WIFI_DATA, label = "Wi-Fi & Data"),
+                RoutineAction(ActionType.PLAY_SIREN, durationSeconds = 120, label = "Siren 2m"),
+                RoutineAction(ActionType.RECORD_AUDIO, durationSeconds = 30, label = "Record 30s")
             )
-
-            // 3. Battery Saver quick automation
-            routineDao.insert(
-                RoutineEntity.fromDomain(
-                    Routine(
-                        name = "Low Battery Shield",
-                        description = "Prompts Battery Saver and sends an alert when battery drops low.",
-                        iconKey = "battery",
-                        isEnabled = true,
-                        triggerType = TriggerType.BATTERY_LOW,
-                        cooldownSeconds = 300,
-                        actions = listOf(
-                            RoutineAction(ActionType.TOGGLE_BATTERY_SAVER, label = "Battery Saver"),
-                            RoutineAction(
-                                ActionType.SHOW_NOTIFICATION,
-                                textValue = "Battery is low — enable Battery Saver to stretch runtime."
-                            )
-                        )
-                    )
-                )
+        ),
+        Routine(
+            name = "Night Battery Saver",
+            description = "Time 11 PM–6 AM AND Battery below 30% → Power saving + DND.",
+            iconKey = "battery",
+            isEnabled = false,
+            conditionMatchMode = MatchMode.ALL,
+            conditions = listOf(
+                RoutineCondition(ConditionType.TIME_PERIOD, startMinute = 23 * 60, endMinute = 6 * 60),
+                RoutineCondition(ConditionType.BATTERY_BELOW, intParam = 30)
+            ),
+            actions = listOf(
+                RoutineAction(ActionType.TOGGLE_BATTERY_SAVER, label = "Power saving"),
+                RoutineAction(ActionType.TOGGLE_DND, boolValue = true, label = "DND on")
             )
-        }
-        vaultPreferences.markSeededDefaults()
-    }
+        ),
+        Routine(
+            name = "Sleep Mode",
+            description = "Silent sound mode, low brightness, and Do Not Disturb.",
+            isMode = true,
+            iconKey = "sleep",
+            isEnabled = false,
+            conditionMatchMode = MatchMode.ALL,
+            conditions = listOf(
+                RoutineCondition(ConditionType.TIME_PERIOD, startMinute = 22 * 60 + 30, endMinute = 6 * 60 + 30)
+            ),
+            actions = listOf(
+                RoutineAction(ActionType.SET_RINGER_MODE, intValue = 1, label = "Vibrate"),
+                RoutineAction(ActionType.SET_BRIGHTNESS, intValue = 15, label = "Brightness 15%"),
+                RoutineAction(ActionType.TOGGLE_DND, boolValue = true, label = "DND on")
+            )
+        )
+    )
 }

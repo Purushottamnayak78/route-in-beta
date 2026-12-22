@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,20 +16,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,9 +42,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,112 +59,97 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pulseroutines.app.domain.model.ActionType
+import com.pulseroutines.app.domain.model.ConditionType
+import com.pulseroutines.app.domain.model.InstalledAppRef
+import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.domain.model.RoutineAction
-import com.pulseroutines.app.domain.model.TriggerType
+import com.pulseroutines.app.domain.model.RoutineCondition
+import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.security.CryptoVault
-import com.pulseroutines.app.ui.theme.AmberAccent
-import com.pulseroutines.app.ui.theme.AmberContainer
-import com.pulseroutines.app.ui.theme.CardBorder
-import com.pulseroutines.app.ui.theme.CoralAlert
-import com.pulseroutines.app.ui.theme.ObsidianBg
-import com.pulseroutines.app.ui.theme.ObsidianSurface
-import com.pulseroutines.app.ui.theme.ObsidianSurfaceHigh
-import com.pulseroutines.app.ui.theme.TealAccent
-import com.pulseroutines.app.ui.theme.TextMuted
-import com.pulseroutines.app.ui.theme.TextPrimary
-import com.pulseroutines.app.ui.theme.TextSecondary
-import com.pulseroutines.app.ui.theme.VioletAccent
 
+/**
+ * Full Samsung Modes & Routines style Multi-IF (ALL / ANY) + Multi-THEN visual builder.
+ * Gives users complete freedom over conditions, actions, ordering, and parameters.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoutineEditorSheet(
     initial: Routine?,
+    defaultIsMode: Boolean,
+    installedApps: List<InstalledAppRef>,
     onDismiss: () -> Unit,
     onSave: (Routine) -> Unit
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
-    var description by remember { mutableStateOf(initial?.description ?: "") }
-    var triggerType by remember {
-        mutableStateOf(initial?.triggerType ?: TriggerType.ANDROID_AUTO_CONNECTED)
-    }
-    var triggerParam by remember { mutableStateOf(initial?.triggerParam ?: "") }
-    var newSmsPassphrase by remember { mutableStateOf("") }
-    var trustedSendersText by remember {
-        mutableStateOf(initial?.trustedSenders?.joinToString(", ").orEmpty())
-    }
+    var isMode by remember { mutableStateOf(initial?.isMode ?: defaultIsMode) }
+    var matchMode by remember { mutableStateOf(initial?.conditionMatchMode ?: MatchMode.ALL) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val conditions = remember {
+        mutableStateListOf<RoutineCondition>().apply {
+            if (initial != null) addAll(initial.conditions)
+        }
+    }
     val actions = remember {
         mutableStateListOf<RoutineAction>().apply {
-            if (initial != null) {
-                addAll(initial.actions)
-            } else {
-                add(RoutineAction(ActionType.DELAY, durationSeconds = 2, label = "Wait 2 sec"))
-                add(
-                    RoutineAction(
-                        ActionType.PLAY_AUDIO_STANDALONE,
-                        durationSeconds = 0,
-                        label = "Pick audio file"
-                    )
-                )
-            }
+            if (initial != null) addAll(initial.actions)
         }
     }
 
-    var pickingAudioForIndex by remember { mutableIntStateOf(-1) }
+    var showConditionPicker by remember { mutableStateOf(false) }
+    var showActionPicker by remember { mutableStateOf(false) }
+    var pickingAudioIndex by remember { mutableIntStateOf(-1) }
+    var pickingAppIndex by remember { mutableIntStateOf(-1) }
+    var timePickerTarget by remember { mutableStateOf<Pair<Int, Boolean>?>(null) } // index to isStart
+
     val audioPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
-        if (uri != null && pickingAudioForIndex in actions.indices) {
+        if (uri != null && pickingAudioIndex in actions.indices) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            val displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
-            val old = actions[pickingAudioForIndex]
-            actions[pickingAudioForIndex] = old.copy(
+            val label = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected audio"
+            actions[pickingAudioIndex] = actions[pickingAudioIndex].copy(
                 uriString = uri.toString(),
-                label = displayName.take(28)
+                label = label.take(28)
             )
         }
-        pickingAudioForIndex = -1
+        pickingAudioIndex = -1
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ObsidianSurface,
-        contentColor = TextPrimary
+        containerColor = colors.surface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (initial == null) "Create Routine" else "Edit Routine",
+                text = if (initial == null) {
+                    if (isMode) "Create mode" else "Create routine"
+                } else {
+                    if (isMode) "Edit mode" else "Edit routine"
+                },
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary
+                color = colors.onSurface
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Chain IF trigger → optional wait → THEN actions.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
 
             OutlinedTextField(
                 value = name,
@@ -163,351 +157,674 @@ fun RoutineEditorSheet(
                     name = it
                     errorMessage = null
                 },
-                label = { Text("Routine Name") },
-                placeholder = { Text("e.g., Car Welcome Audio") },
+                label = { Text("Name") },
+                placeholder = { Text(if (isMode) "e.g., Sleep, Driving, Work" else "e.g., Car Welcome Audio") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = TealAccent,
-                    unfocusedBorderColor = CardBorder,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text("IF (TRIGGER)", style = MaterialTheme.typography.labelSmall, color = TealAccent)
-            Spacer(modifier = Modifier.height(8.dp))
-
+            // Mode vs Routine toggle
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TriggerType.entries.forEach { type ->
-                    val selected = triggerType == type
+                listOf(false to "Routine", true to "Mode").forEach { (flag, label) ->
+                    val selected = isMode == flag
                     Box(
                         modifier = Modifier
+                            .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) TealAccent else ObsidianSurfaceHigh)
-                            .border(1.dp, if (selected) TealAccent else CardBorder, RoundedCornerShape(12.dp))
-                            .clickable { triggerType = type }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .background(if (selected) colors.primaryContainer else colors.background)
+                            .border(1.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(12.dp))
+                            .clickable { isMode = flag }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = type.displayName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) ObsidianBg else TextSecondary
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) colors.primary else colors.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            if (triggerType == TriggerType.BLUETOOTH_CONNECTED) {
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = triggerParam,
-                    onValueChange = { triggerParam = it },
-                    label = { Text("Bluetooth Device Name Filter (optional)") },
-                    placeholder = { Text("e.g., Hyundai, Suzuki, Car Audio") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            if (triggerType == TriggerType.SMS_KEYWORD) {
-                Spacer(modifier = Modifier.height(12.dp))
+            // IF SECTION
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.background)
+                    .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ObsidianSurfaceHigh)
-                        .padding(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = TealAccent, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (initial?.triggerSecretHash?.isNotBlank() == true) {
-                            "Secret passphrase is stored securely as salted SHA-256 hash. Enter below only to change it."
-                        } else {
-                            "Passphrase is hashed with salted SHA-256 — never stored in plain text."
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
+                    Text("IF  (${conditions.size})", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    TextButton(onClick = { showConditionPicker = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add condition")
+                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = newSmsPassphrase,
-                    onValueChange = {
-                        newSmsPassphrase = it
-                        errorMessage = null
-                    },
-                    label = { Text("Secret SMS Trigger Passphrase") },
-                    placeholder = { Text("e.g., FINDMYPHONE99") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = trustedSendersText,
-                    onValueChange = { trustedSendersText = it },
-                    label = { Text("Trusted Sender Numbers (comma-separated, optional)") },
-                    placeholder = { Text("e.g., +919876543210, +919811122233") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Text(
-                "THEN (ACTION CHAIN • ${actions.size})",
-                style = MaterialTheme.typography.labelSmall,
-                color = VioletAccent
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            actions.forEachIndexed { index, action ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(ObsidianBg)
-                        .border(1.dp, CardBorder, RoundedCornerShape(16.dp))
-                        .padding(12.dp)
-                ) {
+                // Multi-IF ALL (AND) vs ANY (OR) toggle when 2+ conditions
+                AnimatedVisibility(visible = conditions.size >= 2) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "${index + 1}. ${action.type.displayName}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { actions.removeAt(index) },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = TextMuted)
-                        }
-                    }
-
-                    Text(
-                        text = action.type.shortDescription,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextMuted
-                    )
-
-                    if (action.type.needsOsNote != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(AmberContainer)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Rounded.Info,
-                                contentDescription = null,
-                                tint = AmberAccent,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = action.type.needsOsNote,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AmberAccent
-                            )
-                        }
-                    }
-
-                    when (action.type) {
-                        ActionType.PLAY_AUDIO_STANDALONE -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    pickingAudioForIndex = index
-                                    audioPicker.launch(arrayOf("audio/*"))
-                                },
-                                shape = RoundedCornerShape(12.dp)
+                        MatchMode.entries.forEach { mode ->
+                            val selected = matchMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) colors.primary else colors.surface)
+                                    .border(1.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(10.dp))
+                                    .clickable { matchMode = mode }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = TealAccent)
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (action.uriString.isBlank()) "Pick Audio File" else action.label,
-                                    color = TealAccent
+                                    mode.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant
                                 )
                             }
                         }
-
-                        ActionType.DELAY, ActionType.PLAY_SIREN, ActionType.RECORD_AUDIO, ActionType.RECORD_VIDEO -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = action.durationSeconds.toString(),
-                                onValueChange = { raw ->
-                                    val num = raw.filter { it.isDigit() }.toIntOrNull() ?: 1
-                                    actions[index] = action.copy(
-                                        durationSeconds = num.coerceIn(1, 300),
-                                        label = when (action.type) {
-                                            ActionType.DELAY -> "Wait ${num}s"
-                                            ActionType.PLAY_SIREN -> "Siren ${num}s"
-                                            ActionType.RECORD_AUDIO -> "Rec ${num}s"
-                                            else -> "Video ${num}s"
-                                        }
-                                    )
-                                },
-                                label = { Text("Duration (seconds)") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        ActionType.SPEAK_TEXT, ActionType.SHOW_NOTIFICATION -> {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = action.textValue,
-                                onValueChange = { actions[index] = action.copy(textValue = it) },
-                                label = { Text("Message Text") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        else -> Unit
                     }
+                }
+
+                if (conditions.isEmpty()) {
+                    Text(
+                        "Tap \"Add condition\" to pick one or more triggers.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+
+                conditions.forEachIndexed { idx, cond ->
+                    ConditionCard(
+                        cond = cond,
+                        onUpdate = { updated -> conditions[idx] = updated },
+                        onRemove = { conditions.removeAt(idx) },
+                        onPickStart = { timePickerTarget = idx to true },
+                        onPickEnd = { timePickerTarget = idx to false }
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Text("ADD ACTION", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Row(
+            // THEN SECTION
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.background)
+                    .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ActionType.entries.forEach { type ->
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ObsidianSurfaceHigh)
-                            .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                val defaultSec = when (type) {
-                                    ActionType.DELAY -> 2
-                                    ActionType.PLAY_SIREN -> 120
-                                    ActionType.RECORD_AUDIO -> 30
-                                    ActionType.RECORD_VIDEO -> 20
-                                    else -> 0
-                                }
-                                actions.add(
-                                    RoutineAction(
-                                        type = type,
-                                        durationSeconds = defaultSec,
-                                        label = type.displayName
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, tint = TealAccent, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(type.displayName, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("THEN  (${actions.size})", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                    TextButton(onClick = { showActionPicker = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add action")
                     }
+                }
+
+                if (actions.isEmpty()) {
+                    Text(
+                        "Tap \"Add action\" to build your step-by-step automation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+
+                actions.forEachIndexed { idx, action ->
+                    ActionCard(
+                        index = idx,
+                        total = actions.size,
+                        action = action,
+                        onUpdate = { updated -> actions[idx] = updated },
+                        onMoveUp = {
+                            if (idx > 0) {
+                                val item = actions.removeAt(idx)
+                                actions.add(idx - 1, item)
+                            }
+                        },
+                        onMoveDown = {
+                            if (idx < actions.lastIndex) {
+                                val item = actions.removeAt(idx)
+                                actions.add(idx + 1, item)
+                            }
+                        },
+                        onRemove = { actions.removeAt(idx) },
+                        onPickAudio = {
+                            pickingAudioIndex = idx
+                            audioPicker.launch(arrayOf("audio/*"))
+                        },
+                        onPickApp = { pickingAppIndex = idx }
+                    )
                 }
             }
 
             if (errorMessage != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(errorMessage.orEmpty(), color = CoralAlert, style = MaterialTheme.typography.bodyMedium)
+                Text(errorMessage.orEmpty(), color = colors.error, style = MaterialTheme.typography.bodyMedium)
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
 
             Button(
                 onClick = {
-                    val trimmedName = name.trim()
-                    if (trimmedName.isBlank()) {
-                        errorMessage = "Please enter a routine name."
-                        return@Button
-                    }
-                    if (actions.isEmpty()) {
-                        errorMessage = "Add at least one action."
-                        return@Button
-                    }
-
-                    val existingSalt = initial?.triggerSecretSalt.orEmpty()
-                    val existingHash = initial?.triggerSecretHash.orEmpty()
-                    val (finalSalt, finalHash) = if (triggerType == TriggerType.SMS_KEYWORD) {
-                        if (newSmsPassphrase.isNotBlank()) {
-                            val s = CryptoVault.generateSaltBase64()
-                            s to CryptoVault.hashSecret(newSmsPassphrase, s)
-                        } else {
-                            existingSalt to existingHash
+                    val trimmed = name.trim()
+                    when {
+                        trimmed.isBlank() -> errorMessage = "Enter a name for this ${if (isMode) "mode" else "routine"}."
+                        conditions.isEmpty() -> errorMessage = "Add at least one IF condition."
+                        actions.isEmpty() -> errorMessage = "Add at least one THEN action."
+                        else -> {
+                            onSave(
+                                Routine(
+                                    id = initial?.id ?: 0L,
+                                    name = trimmed,
+                                    description = "${conditions.size} IF (${matchMode.label}) → ${actions.size} THEN",
+                                    isMode = isMode,
+                                    iconKey = initial?.iconKey ?: if (isMode) "sleep" else "routine",
+                                    isEnabled = initial?.isEnabled ?: true,
+                                    conditionMatchMode = matchMode,
+                                    conditions = conditions.toList(),
+                                    actions = actions.toList(),
+                                    cooldownSeconds = initial?.cooldownSeconds ?: 30,
+                                    lastTriggeredMillis = initial?.lastTriggeredMillis ?: 0L,
+                                    createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis()
+                                )
+                            )
                         }
-                    } else {
-                        "" to ""
                     }
-
-                    val trusted = trustedSendersText
-                        .split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                        .toSet()
-
-                    val saved = Routine(
-                        id = initial?.id ?: 0L,
-                        name = trimmedName,
-                        description = description.ifBlank {
-                            "IF ${triggerType.displayName} → ${actions.size} action${if (actions.size == 1) "" else "s"}"
-                        },
-                        iconKey = initial?.iconKey ?: "car",
-                        isEnabled = initial?.isEnabled ?: true,
-                        triggerType = triggerType,
-                        triggerParam = triggerParam.trim(),
-                        triggerSecretSalt = finalSalt,
-                        triggerSecretHash = finalHash,
-                        trustedSenders = trusted,
-                        cooldownSeconds = initial?.cooldownSeconds ?: 30,
-                        actions = actions.toList(),
-                        lastTriggeredMillis = initial?.lastTriggeredMillis ?: 0L,
-                        createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis()
-                    )
-                    onSave(saved)
                 },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TealAccent,
-                    contentColor = ObsidianBg
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
+                shape = RoundedCornerShape(99.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp)
             ) {
-                Text(
-                    text = if (initial == null) "Save Routine" else "Update Routine",
-                    fontWeight = FontWeight.Bold
-                )
+                Text(if (initial == null) "Save" else "Save changes")
             }
         }
     }
+
+    // Condition picker dialog (categorized)
+    if (showConditionPicker) {
+        CategorizedPickerDialog(
+            title = "Add IF condition",
+            items = ConditionType.entries.map { PickerEntry(it.category, it.displayName, it.subtitle, it) },
+            onDismiss = { showConditionPicker = false },
+            onSelect = { type ->
+                conditions.add(
+                    RoutineCondition(
+                        type = type,
+                        intParam = if (type == ConditionType.BATTERY_BELOW) 20 else if (type == ConditionType.BATTERY_ABOVE) 80 else 2,
+                        label = type.displayName
+                    )
+                )
+                showConditionPicker = false
+            }
+        )
+    }
+
+    // Action picker dialog (categorized)
+    if (showActionPicker) {
+        CategorizedPickerDialog(
+            title = "Add THEN action",
+            items = ActionType.entries.map { PickerEntry(it.category, it.displayName, it.shortDescription, it) },
+            onDismiss = { showActionPicker = false },
+            onSelect = { type ->
+                val defaultSec = when (type) {
+                    ActionType.DELAY -> 2
+                    ActionType.PLAY_SIREN -> 120
+                    ActionType.RECORD_AUDIO -> 30
+                    ActionType.RECORD_VIDEO -> 20
+                    else -> 0
+                }
+                val defaultInt = when (type) {
+                    ActionType.SET_BRIGHTNESS -> 25
+                    ActionType.SET_RINGER_MODE -> 1
+                    else -> 100
+                }
+                actions.add(
+                    RoutineAction(
+                        type = type,
+                        durationSeconds = defaultSec,
+                        intValue = defaultInt,
+                        label = type.displayName
+                    )
+                )
+                showActionPicker = false
+            }
+        )
+    }
+
+    // App picker dialog for OPEN_APP action
+    if (pickingAppIndex in actions.indices) {
+        AlertDialog(
+            onDismissRequest = { pickingAppIndex = -1 },
+            containerColor = colors.surface,
+            title = { Text("Choose app to open") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(installedApps, key = { it.packageName }) { appRef ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    actions[pickingAppIndex] = actions[pickingAppIndex].copy(
+                                        textValue = appRef.packageName,
+                                        label = "Open ${appRef.label}"
+                                    )
+                                    pickingAppIndex = -1
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Apps, contentDescription = null, tint = colors.primary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(appRef.label, color = colors.onSurface)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickingAppIndex = -1 }) { Text("Close") }
+            }
+        )
+    }
+
+    // Time picker modal for TIME_PERIOD condition
+    timePickerTarget?.let { (idx, isStart) ->
+        if (idx in conditions.indices) {
+            val currentMin = if (isStart) conditions[idx].startMinute else conditions[idx].endMinute
+            val pickerState = rememberTimePickerState(currentMin / 60, currentMin % 60, false)
+            AlertDialog(
+                onDismissRequest = { timePickerTarget = null },
+                containerColor = colors.surface,
+                title = { Text(if (isStart) "Start time" else "End time") },
+                text = { TimePicker(state = pickerState) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val picked = pickerState.hour * 60 + pickerState.minute
+                        conditions[idx] = if (isStart) {
+                            conditions[idx].copy(startMinute = picked)
+                        } else {
+                            conditions[idx].copy(endMinute = picked)
+                        }
+                        timePickerTarget = null
+                    }) { Text("Done") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { timePickerTarget = null }) { Text("Cancel") }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConditionCard(
+    cond: RoutineCondition,
+    onUpdate: (RoutineCondition) -> Unit,
+    onRemove: () -> Unit,
+    onPickStart: () -> Unit,
+    onPickEnd: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var smsDraft by remember { mutableStateOf("") }
+    var sendersDraft by remember { mutableStateOf(cond.trustedSenders.joinToString(", ")) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(cond.type.displayName, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.weight(1f))
+            IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Remove condition", tint = colors.onSurfaceVariant)
+            }
+        }
+
+        when (cond.type) {
+            ConditionType.BLUETOOTH_CONNECTED, ConditionType.WIFI_CONNECTED -> {
+                OutlinedTextField(
+                    value = cond.textParam,
+                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
+                    label = { Text(if (cond.type == ConditionType.WIFI_CONNECTED) "Network name filter (optional)" else "Device name filter (optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ConditionType.TIME_PERIOD -> {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onPickStart, modifier = Modifier.weight(1f)) {
+                        Text("From ${TriggerMatcher.formatMinute(cond.startMinute)}")
+                    }
+                    OutlinedButton(onClick = onPickEnd, modifier = Modifier.weight(1f)) {
+                        Text("To ${TriggerMatcher.formatMinute(cond.endMinute)}")
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S").forEach { (d, label) ->
+                        val active = d in cond.daysOfWeek
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .clickable {
+                                    val updated = if (active) cond.daysOfWeek - d else cond.daysOfWeek + d
+                                    onUpdate(cond.copy(daysOfWeek = updated))
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            ConditionType.BATTERY_BELOW, ConditionType.BATTERY_ABOVE -> {
+                OutlinedTextField(
+                    value = cond.intParam.toString(),
+                    onValueChange = { raw ->
+                        val num = raw.filter { it.isDigit() }.toIntOrNull() ?: 20
+                        onUpdate(cond.copy(intParam = num.coerceIn(1, 100)))
+                    },
+                    label = { Text("Battery threshold (%)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ConditionType.RINGER_MODE -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Silent", 1 to "Vibrate", 2 to "Normal").forEach { (m, label) ->
+                        val selected = cond.intParam == m
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.primary else colors.surfaceVariant)
+                                .clickable { onUpdate(cond.copy(intParam = m)) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(label, color = if (selected) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            ConditionType.SCREEN_STATE -> {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (cond.boolParam) "Screen unlocked" else "Screen locked", color = colors.onSurfaceVariant)
+                    Switch(checked = cond.boolParam, onCheckedChange = { onUpdate(cond.copy(boolParam = it)) })
+                }
+            }
+
+            ConditionType.SMS_KEYWORD -> {
+                OutlinedTextField(
+                    value = smsDraft,
+                    onValueChange = {
+                        smsDraft = it
+                        if (it.isNotBlank()) {
+                            val salt = CryptoVault.generateSaltBase64()
+                            onUpdate(cond.copy(secretSalt = salt, secretHash = CryptoVault.hashSecret(it, salt)))
+                        }
+                    },
+                    label = { Text(if (cond.secretHash.isBlank()) "Secret passphrase" else "Passphrase saved (type to replace)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = sendersDraft,
+                    onValueChange = {
+                        sendersDraft = it
+                        val set = it.split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() }.toSet()
+                        onUpdate(cond.copy(trustedSenders = set))
+                    },
+                    label = { Text("Trusted senders (comma-separated, optional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ActionCard(
+    index: Int,
+    total: Int,
+    action: RoutineAction,
+    onUpdate: (RoutineAction) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+    onPickAudio: () -> Unit,
+    onPickApp: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${index + 1}. ${action.type.displayName}",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (index > 0) {
+                IconButton(onClick = onMoveUp, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                }
+            }
+            if (index < total - 1) {
+                IconButton(onClick = onMoveDown, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                }
+            }
+            IconButton(onClick = onRemove, modifier = Modifier.size(26.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Remove action", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        if (action.type.needsOsNote != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(action.type.needsOsNote, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+
+        when (action.type) {
+            ActionType.PLAY_AUDIO_STANDALONE -> {
+                OutlinedButton(onClick = onPickAudio, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Rounded.AudioFile, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (action.uriString.isBlank()) "Pick audio file" else action.label)
+                }
+            }
+
+            ActionType.OPEN_APP -> {
+                OutlinedButton(onClick = onPickApp, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Rounded.Apps, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (action.textValue.isBlank()) "Choose app" else action.label)
+                }
+            }
+
+            ActionType.DELAY, ActionType.PLAY_SIREN, ActionType.RECORD_AUDIO, ActionType.RECORD_VIDEO -> {
+                OutlinedTextField(
+                    value = action.durationSeconds.toString(),
+                    onValueChange = { raw ->
+                        val sec = (raw.filter { it.isDigit() }.toIntOrNull() ?: 1).coerceIn(1, 300)
+                        onUpdate(action.copy(durationSeconds = sec))
+                    },
+                    label = { Text("Duration (seconds)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ActionType.SET_VOLUME, ActionType.SET_BRIGHTNESS -> {
+                OutlinedTextField(
+                    value = action.intValue.toString(),
+                    onValueChange = { raw ->
+                        val pct = (raw.filter { it.isDigit() }.toIntOrNull() ?: 50).coerceIn(5, 100)
+                        onUpdate(action.copy(intValue = pct))
+                    },
+                    label = { Text("Level (%)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ActionType.SET_RINGER_MODE -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Silent", 1 to "Vibrate", 2 to "Normal").forEach { (m, label) ->
+                        val selected = action.intValue == m
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.primary else colors.surfaceVariant)
+                                .clickable { onUpdate(action.copy(intValue = m, label = label)) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(label, color = if (selected) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
+            ActionType.TOGGLE_FLASHLIGHT, ActionType.TOGGLE_DND -> {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (action.boolValue) "Turn ON" else "Turn OFF", color = colors.onSurfaceVariant)
+                    Switch(checked = action.boolValue, onCheckedChange = { onUpdate(action.copy(boolValue = it)) })
+                }
+            }
+
+            ActionType.SPEAK_TEXT, ActionType.SHOW_NOTIFICATION -> {
+                OutlinedTextField(
+                    value = action.textValue,
+                    onValueChange = { onUpdate(action.copy(textValue = it)) },
+                    label = { Text("Message text") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            else -> Unit
+        }
+    }
+}
+
+private data class PickerEntry<T>(
+    val category: String,
+    val title: String,
+    val subtitle: String,
+    val value: T
+)
+
+@Composable
+private fun <T> CategorizedPickerDialog(
+    title: String,
+    items: List<PickerEntry<T>>,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val categories = remember(items) { listOf("All") + items.map { it.category }.distinct() }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var query by remember { mutableStateOf("") }
+
+    val filtered = remember(items, selectedCategory, query) {
+        items.filter { entry ->
+            (selectedCategory == "All" || entry.category == selectedCategory) &&
+                (query.isBlank() || entry.title.contains(query, ignoreCase = true) || entry.subtitle.contains(query, ignoreCase = true))
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = { Text(title, color = colors.onSurface) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categories.forEach { cat ->
+                        val active = cat == selectedCategory
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .clickable { selectedCategory = cat }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(cat, style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                    items(filtered) { entry ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(entry.value) }
+                                .padding(vertical = 9.dp)
+                        ) {
+                            Text(entry.title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text(entry.subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }

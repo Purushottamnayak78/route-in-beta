@@ -25,9 +25,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,29 +41,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pulseroutines.app.domain.model.LostModeProfile
+import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.engine.SirenGenerator
 import com.pulseroutines.app.engine.WallpaperHelper
-import com.pulseroutines.app.ui.theme.AmberAccent
-import com.pulseroutines.app.ui.theme.CoralAlert
-import com.pulseroutines.app.ui.theme.CoralContainer
-import com.pulseroutines.app.ui.theme.ObsidianBg
-import com.pulseroutines.app.ui.theme.ObsidianSurface
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
-import com.pulseroutines.app.ui.theme.TealAccent
-import com.pulseroutines.app.ui.theme.TextMuted
-import com.pulseroutines.app.ui.theme.TextPrimary
-import com.pulseroutines.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
-/**
- * Full-screen high-contrast return-phone overlay visible over the lock screen.
- * Displays owner contact info from the encrypted vault, a dial button, Stop Siren,
- * and Exit + Restore Original Wallpaper.
- */
 class LostModeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +70,9 @@ class LostModeActivity : ComponentActivity() {
         val app = applicationContext as PulseRoutinesApp
 
         setContent {
-            PulseRoutinesTheme {
+            val themeMode by app.vaultPreferences.themeModeFlow.collectAsState(initial = ThemeMode.DARK)
+            PulseRoutinesTheme(themeMode = themeMode) {
+                val colors = MaterialTheme.colorScheme
                 val profile by app.vaultPreferences.lostModeProfileFlow
                     .collectAsState(initial = LostModeProfile())
                 val scope = rememberCoroutineScope()
@@ -92,11 +80,7 @@ class LostModeActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(CoralContainer, ObsidianBg, ObsidianBg)
-                            )
-                        )
+                        .background(colors.background)
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .padding(24.dp)
@@ -110,20 +94,16 @@ class LostModeActivity : ComponentActivity() {
                             Icon(
                                 imageVector = Icons.Rounded.WarningAmber,
                                 contentDescription = null,
-                                tint = CoralAlert,
-                                modifier = Modifier.size(56.dp)
+                                tint = colors.error,
+                                modifier = Modifier.size(48.dp)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "LOST PHONE",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CoralAlert
-                            )
+                            Text("LOST PHONE", style = MaterialTheme.typography.labelLarge, color = colors.error)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Please Return Safely",
                                 style = MaterialTheme.typography.headlineLarge,
-                                color = TextPrimary,
+                                color = colors.onBackground,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -132,31 +112,31 @@ class LostModeActivity : ComponentActivity() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
-                                .background(ObsidianSurface)
-                                .border(1.5.dp, TealAccent.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                                .padding(22.dp),
+                                .background(colors.surface)
+                                .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
+                                .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("OWNER", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Text("OWNER", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = profile.ownerName.ifBlank { "Device Owner" },
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = TextPrimary
+                                color = colors.onSurface
                             )
                             Spacer(modifier = Modifier.height(16.dp))
-                            Text("CALLBACK NUMBER", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Text("CALL TO RETURN", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = profile.contactPhone.ifBlank { "Not configured" },
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = TealAccent
+                                color = colors.primary
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = profile.message,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = TextSecondary,
+                                color = colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             if (profile.rewardNote.isNotBlank()) {
@@ -164,7 +144,7 @@ class LostModeActivity : ComponentActivity() {
                                 Text(
                                     text = profile.rewardNote,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = AmberAccent,
+                                    color = colors.primary,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -177,19 +157,18 @@ class LostModeActivity : ComponentActivity() {
                             if (profile.contactPhone.isNotBlank()) {
                                 Button(
                                     onClick = {
-                                        val dial = Intent(Intent.ACTION_DIAL).apply {
-                                            data = Uri.parse("tel:${profile.contactPhone}")
+                                        runCatching {
+                                            startActivity(
+                                                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${profile.contactPhone}"))
+                                            )
                                         }
-                                        runCatching { startActivity(dial) }
                                     },
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = TealAccent,
-                                        contentColor = ObsidianBg
+                                        containerColor = colors.primary,
+                                        contentColor = colors.onPrimary
                                     ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp)
+                                    modifier = Modifier.fillMaxWidth().height(52.dp)
                                 ) {
                                     Icon(Icons.Rounded.Call, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -200,13 +179,11 @@ class LostModeActivity : ComponentActivity() {
                             OutlinedButton(
                                 onClick = { SirenGenerator.stop() },
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Icon(Icons.Rounded.VolumeOff, contentDescription = null, tint = CoralAlert)
+                                Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, tint = colors.error)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Silence Siren", color = CoralAlert)
+                                Text("Silence Siren", color = colors.error)
                             }
 
                             OutlinedButton(
@@ -220,13 +197,11 @@ class LostModeActivity : ComponentActivity() {
                                     }
                                 },
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = TextSecondary)
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = colors.onSurfaceVariant)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Found Phone • Restore Wallpaper", color = TextSecondary)
+                                Text("Found Phone • Restore Wallpaper", color = colors.onSurfaceVariant)
                             }
                         }
                     }

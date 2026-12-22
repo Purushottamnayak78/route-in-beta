@@ -1,8 +1,8 @@
-# PulseRoutines
+# PulseRoutines v2.0.0
 
-A modern, **100% offline Android automation app** inspired by Samsung Modes & Routines — built with **Kotlin, Jetpack Compose, and Material 3**.
+A **minimal, One UI 7–inspired Modes & Routines app** for Android — optimized for **Galaxy S24 Ultra** (120Hz smooth Compose UI + true `#000000` AMOLED Dark + crisp Light theme switcher) and **100% offline**.
 
-Features **standalone Android Auto welcome audio** (without hijacking your music player!), **secret-SMS Lost Phone Rescue** (live GPS reply, lock screen, max volume, 2-minute synthesized siren, temporary owner-details wallpaper, private audio/video recording), and **hardware-backed Android Keystore security**.
+Build **your own** automations from scratch with **multiple IF conditions (`ALL / AND` or `ANY / OR`)** and **multiple reorderable THEN actions** — no forced template clutter! *(Optional starting examples live neatly under **Discover**.)*
 
 ---
 
@@ -10,66 +10,54 @@ Features **standalone Android Auto welcome audio** (without hijacking your music
 
 > **Direct 1-click download** — no coding or Git knowledge needed:
 >
-> [![Download PulseRoutines APK](https://img.shields.io/badge/Download-PulseRoutines--debug.apk-2DD4BF?style=for-the-badge&logo=android&logoColor=070A12)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download PulseRoutines v2.0.0 APK](https://img.shields.io/badge/Download-PulseRoutines_v2.0.0.apk-1A73E8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
 
 - **Official Releases Page**: [github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest)
-- **Backup Direct Link**: [PulseRoutines-debug.apk (raw)](https://github.com/purushotthamnayak1-ui/PulseRoutines/raw/apk-download/PulseRoutines-debug.apk)
+- **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/purushotthamnayak1-ui/PulseRoutines/raw/apk-download/PulseRoutines-debug.apk)
 - **Min Android**: 8.0 (API 26) • **Target SDK**: 35 (Android 15)
 - **Network Access**: **NONE** (`android.permission.INTERNET` is NOT declared!)
 
 ---
 
-## App Previews
+## Minimal Light & AMOLED Dark Previews
 
-*(Design preview mockups matching the in-app Material 3 dark theme)*
+*(Design mockups matching the v2.0.0 One UI 7 minimal theme)*
 
-| Routines Home | IF → WAIT → THEN Builder | Lost Mode Return Screen | Vault & Security |
+| Routines (Light) | Modes (AMOLED Dark) | Multi-IF & THEN Builder | Settings & Theme |
 | :---: | :---: | :---: | :---: |
-| ![Routines Home](docs/screenshots/01_routines_home.jpg) | ![Routine Builder](docs/screenshots/02_routine_builder.jpg) | ![Lost Mode Screen](docs/screenshots/03_lost_mode.jpg) | ![Vault & Security](docs/screenshots/04_vault_security.jpg) |
+| ![Routines Light](docs/screenshots/01_routines_light.jpg) | ![Modes AMOLED](docs/screenshots/02_modes_amoled.jpg) | ![Multi-IF Builder](docs/screenshots/03_multi_if_builder.jpg) | ![Settings Light](docs/screenshots/04_settings_theme_light.jpg) |
 
 ---
 
-## Key Features & How It Works
+## What's New in v2.0.0
 
-### 1. Standalone Car / Android Auto Audio *(No Music Player Hijack!)*
-Normally when you trigger audio on Android Auto or Bluetooth, Android launches Spotify/YouTube Music and overwrites your active song. **PulseRoutines fixes that:**
-- **IF**: `Android Auto Connected` (or specific Bluetooth car stereo name, e.g., *Hyundai*, *Suzuki*, etc.)
-- **WAIT**: `2 seconds` (configurable delay)
-- **THEN**: `Play Audio File (Standalone)`
-  - Plays your picked local audio clip with **`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`** via `MediaPlayer`.
-  - Never opens any music app and never registers a `MediaSession`.
-  - Abandons audio focus automatically when finished so your music resumes right where it left off!
-
-### 2. Lost Phone Rescue (Secret SMS Suite)
-Configure a **secret passphrase** (stored only as a **salted SHA-256 hash**) and optional **trusted sender phone numbers** (e.g., family members). When an allowed sender texts your passphrase, PulseRoutines can automatically chain:
-- **Send Live Location SMS**: Replies with GPS coordinates (`https://maps.google.com/?q=lat,lng`), battery %, and timestamp.
-- **Lock Screen Immediately**: Uses minimal Device Admin (`<force-lock />` only).
-- **Set Volume to Maximum**: Maxes Alarm, Ring, and Media streams.
-- **Play Emergency Siren (default 2 min / 120s)**: Synthesized dual-tone `AudioTrack` siren on `STREAM_ALARM` — sounds loudly **even on Silent/Vibrate**! Includes an instant **Stop** button on the notification and Lost Mode screen.
-- **Temporary Lost-Mode Wallpaper**: Generates a crisp dark wallpaper displaying your **Name, Callback Number, Return Message, and optional Reward Note**. Automatically **backs up your original wallpaper** so you can restore it in one tap!
-- **Full-Screen Return-Phone Card**: Displays owner details over the lock screen with a direct **Call Owner** button.
-- **Private Audio / Video Clips**: Saves `.m4a` / `.mp4` clips privately inside `filesDir/recordings/` (hidden from Gallery, excluded from cloud backups). Always respects Android's visible mic/camera privacy indicators.
-
-### 3. Everyday Samsung-Routines-Style Extras
-- Triggers: Android Auto, Bluetooth Device (with name filter), Secret SMS, Wired Headphones, Charging Started, Battery Low, Manual Quick-Run.
-- Actions: Wait/Delay, Standalone Audio, Live Location SMS, Lock Screen, Max Volume, Siren, Temp Wallpaper, Lost Screen, Battery Saver, Wi-Fi & Data panel, Flashlight, Record Audio, Record Video, Speak Text (TTS), Vibrate, Alert Notification.
+- **Minimal One UI 7–Inspired Design**: Zero neon glow, zero heavy gradients — spacious headers, rounded grouped cards, calm Cobalt/Soft Blue accent, subtle 120Hz transitions.
+- **Light / AMOLED Dark / System Theme Switcher**: Switch instantly in **Settings → Appearance**. **AMOLED Dark** uses true `#000000` black for **Galaxy S24 Ultra** battery savings.
+- **Separate `Modes` & `Routines` Tabs**: Clean empty start — no forced pre-made routines! Optional examples live in the **Discover** sheet.
+- **True Multi-IF (`ALL / AND` or `ANY / OR`) Builder**: Combine multiple triggers in one task (e.g., *Android Auto Connected* **AND** *Time 6:00 PM – 11:00 PM* **AND** *Battery above 30%*).
+- **Multi-THEN Reorderable Action Chains**: Add, edit, remove, and reorder (`↑ / ↓`) any number of actions step-by-step.
+- **Expanded System Library (13 IF conditions • 21 THEN actions)**.
 
 ---
 
-## Android OS Compatibility (Honest Notes)
+## Available IF Conditions & THEN Actions
 
-| Action | Behavior on Android 8–15 |
-| :--- | :--- |
-| Standalone audio (transient ducking) | **100% Automatic** |
-| Wait / Delay step | **100% Automatic** |
-| Live GPS SMS reply | **100% Automatic** (with SMS + Location permissions) |
-| Lock Screen | **100% Automatic** (with minimal Device Admin enabled) |
-| Max Volume & 2-min Alarm Siren | **100% Automatic** (even on Silent!) |
-| Temporary Lost Wallpaper + Backup/Restore | **100% Automatic** |
-| Flashlight & Vibrate | **100% Automatic** |
-| Private Audio Clip Recording | **Automatic with visible notification & mic indicator** |
-| Battery Saver Toggle | Automatic if `WRITE_SECURE_SETTINGS` granted via ADB; otherwise opens Battery Saver settings |
-| Wi-Fi & Mobile Data Toggle | Automatic Wi-Fi on Android 8–9; **Android 10+** restricts silent background toggles, so opens the Internet Quick Panel |
+### IF Conditions (Combine as ALL / AND or ANY / OR)
+- **Connections**: Android Auto connected, Bluetooth device (name filter), Wi-Fi connected (SSID filter), Wired headphones
+- **Time**: Time period (start–end with **overnight support** & day-of-week chips)
+- **Battery**: Charging, Battery below %, Battery above %, Battery low alert
+- **Device**: Sound mode (Silent / Vibrate / Normal), Screen state (Locked / Unlocked)
+- **Security**: Secret SMS received (**salted SHA-256 hash** + trusted sender allowlist)
+- **Everyday**: Start manually
+
+### THEN Actions (Ordered & Reorderable)
+- **Flow**: Wait / Delay (seconds)
+- **Sound & Standalone Media**: Play audio file standalone (`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` — **never opens Spotify or replaces your music player**), Play emergency siren (default 2 min / 120s on `STREAM_ALARM`), Set volume %, Sound mode (Normal / Vibrate / Silent*), Speak text (TTS)
+- **Security & Lost Phone**: Send live location SMS (GPS map link + battery %), Lock screen (minimal `<force-lock />` Device Admin), Set temp lost wallpaper (auto-backup & 1-tap restore), Show return-phone card over lock screen, Record private audio clip (`.m4a`), Record private video clip (`.mp4`)
+- **Apps & Device**: Open any installed app, Flashlight on/off, Screen brightness %*, Power saving*, Do Not Disturb*, Vibrate, Show notification
+- **Connections**: Wi-Fi & Mobile data (direct on Android 8–9; Internet panel on 10+*), Open Bluetooth settings
+
+> *(\*Honest Android OS note: Silent mode / DND require Notification Policy access; Brightness requires Modify System Settings; Power saving silent toggle requires optional `WRITE_SECURE_SETTINGS` via ADB; Android 10+ blocks silent background Wi-Fi/Data toggles so PulseRoutines opens the Internet quick panel.)*
 
 ---
 
@@ -79,32 +67,22 @@ Configure a **secret passphrase** (stored only as a **salted SHA-256 hash**) and
 flowchart LR
     SMS["Incoming SMS"] --> Allowlist{"Trusted Sender\nAllowlist"}
     Allowlist -->|Pass| Hash["Constant-Time\nSalted SHA-256"]
-    Hash -->|Match| Cooldown{"Cooldown\nRate-Limit"}
-    Cooldown -->|OK| Exec["RoutineExecutorService\n(Foreground • Local Only)"]
+    Hash -->|Match| Multi{"Multi-IF Evaluator\nALL (AND) / ANY (OR)"}
+    Multi -->|Pass| Cooldown{"Cooldown\nRate-Limit"}
+    Cooldown -->|OK| Exec["RoutineExecutorService\n(Foreground • 100% Offline)"]
     Exec --> Vault["Private filesDir/\n(No Backup • No Gallery)"]
     Vault --- KS["Android Keystore\nAES-256-GCM Owner Data"]
 ```
 
-- **Zero `INTERNET` permission** — mathematically impossible for the app to upload data, track analytics, or contact any remote server.
-- **No plaintext SMS trigger passwords** — stored as salted SHA-256 hashes verified with `MessageDigest.isEqual`.
-- **Trusted sender allowlist + cooldown** — prevents random SMS spam from triggering actions or draining battery.
-- **Android Keystore AES-256-GCM** — encrypts owner name, callback phone, return message, and reward note on disk.
-- **Minimal Device Admin** — declares `<force-lock />` ONLY (zero `wipe-data` or `reset-password` permissions).
-- **100% Standalone** — deleting this repository never affects any installed copy on your phone.
+- **Zero `INTERNET` permission** — impossible for data to leave the device over the network.
+- **Hardware-backed AES-256-GCM** encryption for Lost Mode owner details.
+- **Salted SHA-256 constant-time SMS verification** + trusted sender allowlist + cooldown.
+- **Minimal Device Admin** — declares `<force-lock />` ONLY (no wipe, no password reset).
+- **100% standalone** — deleting this repo never affects any installed copy.
 
 ---
 
-## How to Install & Set Up
-1. Download **`PulseRoutines-debug.apk`** from the button at the top.
-2. Tap it in **Files → Downloads**, allow **Install unknown apps** if asked, and confirm Play Protect's prompt for a self-signed debug APK.
-3. Open **Vault** tab → tap **Grant Permissions** and **Lock Admin** (optional, needed only for Lock Screen action).
-4. Open **Lost Mode** tab → enter your owner name, callback number, and message → tap **Save Encrypted Details**.
-5. Open **Routines** tab → tap **Car Welcome Audio** to pick your welcome sound file, or tap **Lost Phone Rescue** to set your secret SMS passphrase & trusted phone numbers!
-
----
-
-## For Developers
+## Build from Source
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ```
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.

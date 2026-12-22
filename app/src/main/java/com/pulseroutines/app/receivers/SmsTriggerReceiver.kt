@@ -5,14 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.pulseroutines.app.PulseRoutinesApp
+import com.pulseroutines.app.domain.model.ConditionType
+import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.engine.RoutineExecutorService
 import com.pulseroutines.app.engine.TriggerMatcher
 import kotlinx.coroutines.launch
 
-/**
- * Verifies incoming SMS messages against hashed salted SHA-256 trigger passphrases
- * with optional trusted sender allowlist and cooldown rate limiting.
- */
 class SmsTriggerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
@@ -27,10 +25,14 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         val app = context.applicationContext as PulseRoutinesApp
         app.appScope.launch {
             try {
-                val now = System.currentTimeMillis()
-                val routines = app.routineRepository.getAllRoutinesOnce()
-                routines
-                    .filter { TriggerMatcher.matchesSms(it, sender, body, now) }
+                val snapshot = DeviceControlHelper.buildCurrentSnapshot(
+                    context = app,
+                    eventType = ConditionType.SMS_KEYWORD,
+                    smsSender = sender,
+                    smsBody = body
+                )
+                app.routineRepository.getAllRoutinesOnce()
+                    .filter { TriggerMatcher.shouldTrigger(it, snapshot) }
                     .forEach { routine ->
                         RoutineExecutorService.startRoutine(
                             context = app,

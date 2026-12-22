@@ -13,29 +13,23 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,10 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,12 +48,7 @@ import com.pulseroutines.app.ui.screens.LostModeScreen
 import com.pulseroutines.app.ui.screens.RoutinesScreen
 import com.pulseroutines.app.ui.screens.VaultSecurityScreen
 import com.pulseroutines.app.ui.state.MainViewModel
-import com.pulseroutines.app.ui.theme.CardBorder
-import com.pulseroutines.app.ui.theme.ObsidianSurface
-import com.pulseroutines.app.ui.theme.ObsidianSurfaceHigh
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
-import com.pulseroutines.app.ui.theme.TealAccent
-import com.pulseroutines.app.ui.theme.TextMuted
 
 class MainActivity : ComponentActivity() {
 
@@ -72,7 +58,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            PulseRoutinesTheme {
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            PulseRoutinesTheme(themeMode = themeMode) {
                 PulseRoutinesRoot(viewModel = viewModel)
             }
         }
@@ -87,23 +74,25 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PulseRoutinesRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
-    val routines by viewModel.routines.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val allItems by viewModel.routines.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
     val lostProfile by viewModel.lostProfile.collectAsStateWithLifecycle()
     val hasBackup by viewModel.hasWallpaperBackup.collectAsStateWithLifecycle()
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isDeviceAdminActive.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
 
     var currentTab by remember { mutableStateOf("routines") }
     var showEditor by remember { mutableStateOf(false) }
-    var editingRoutine by remember { mutableStateOf<Routine?>(null) }
+    var editorDefaultIsMode by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<Routine?>(null) }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        viewModel.refresh()
-    }
+    ) { viewModel.refresh() }
 
     LaunchedEffect(toast) {
         val msg = toast ?: return@LaunchedEffect
@@ -111,7 +100,7 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
         viewModel.clearToast()
     }
 
-    val requestAllRuntimePermissions: () -> Unit = {
+    val requestPermissions: () -> Unit = {
         val perms = buildList {
             add(Manifest.permission.RECEIVE_SMS)
             add(Manifest.permission.SEND_SMS)
@@ -129,110 +118,144 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
         permissionsLauncher.launch(perms.toTypedArray())
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = currentTab,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "pulseTabs"
-        ) { tab ->
-            when (tab) {
-                "routines" -> RoutinesScreen(
-                    routines = routines,
-                    hasWallpaperBackup = hasBackup,
-                    onCreateNew = {
-                        editingRoutine = null
-                        showEditor = true
-                    },
-                    onEdit = { routine ->
-                        editingRoutine = routine
-                        showEditor = true
-                    },
-                    onToggle = { id, enabled -> viewModel.toggleRoutine(id, enabled) },
-                    onRunNow = { routine -> viewModel.runRoutineNow(routine) },
-                    onDelete = { routine -> viewModel.deleteRoutine(routine) },
-                    onStopAll = { viewModel.stopAllAudioAndSiren() },
-                    onRestoreWallpaper = { viewModel.restoreWallpaper() }
-                )
+    val modes = remember(allItems) { allItems.filter { it.isMode } }
+    val routines = remember(allItems) { allItems.filter { !it.isMode } }
 
-                "lost" -> LostModeScreen(
-                    profile = lostProfile,
-                    hasWallpaperBackup = hasBackup,
-                    onSaveProfile = { viewModel.saveLostProfile(it) },
-                    onApplyWallpaper = { viewModel.applyTestWallpaper(it) },
-                    onRestoreWallpaper = { viewModel.restoreWallpaper() },
-                    onTestSiren = { viewModel.testShortSiren() },
-                    onStopSiren = { viewModel.stopAllAudioAndSiren() },
-                    onPreviewLostScreen = { context.startActivity(LostModeActivity.createIntent(context)) }
+    Scaffold(
+        containerColor = colors.background,
+        bottomBar = {
+            NavigationBar(
+                containerColor = colors.surface,
+                tonalElevation = 0.dp
+            ) {
+                NavigationBarItem(
+                    selected = currentTab == "modes",
+                    onClick = { currentTab = "modes" },
+                    icon = { Icon(Icons.Rounded.Bedtime, contentDescription = "Modes") },
+                    label = { Text("Modes") }
                 )
-
-                "vault" -> VaultSecurityScreen(
-                    recordings = recordings,
-                    logs = logs,
-                    isDeviceAdminActive = isAdmin,
-                    onRequestPermissions = requestAllRuntimePermissions,
-                    onEnableDeviceAdmin = {
-                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                            putExtra(
-                                DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                DeviceControlHelper.deviceAdminComponent(context)
-                            )
-                            putExtra(
-                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "Used solely so Lost Mode routines can lock your screen immediately."
-                            )
-                        }
-                        runCatching { context.startActivity(intent) }
-                    },
-                    onPlayClip = { viewModel.playVaultClip(it) },
-                    onDeleteClip = { viewModel.deleteVaultClip(it) },
-                    onClearLogs = { viewModel.clearLogs() }
+                NavigationBarItem(
+                    selected = currentTab == "routines",
+                    onClick = { currentTab = "routines" },
+                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = "Routines") },
+                    label = { Text("Routines") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == "lost",
+                    onClick = { currentTab = "lost" },
+                    icon = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = "Lost Mode") },
+                    label = { Text("Lost Mode") }
+                )
+                NavigationBarItem(
+                    selected = currentTab == "settings",
+                    onClick = { currentTab = "settings" },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings") },
+                    label = { Text("Settings") }
                 )
             }
         }
-
-        // Floating pill bottom bar
-        val tabs = listOf(
-            Triple("routines", "Routines", Icons.Rounded.AutoAwesome),
-            Triple("lost", "Lost Mode", Icons.Rounded.PhoneAndroid),
-            Triple("vault", "Vault", Icons.Rounded.Lock)
-        )
+    ) { innerPadding ->
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .fillMaxSize()
+                .background(colors.background)
+                .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(ObsidianSurface.copy(alpha = 0.96f))
-                    .border(1.dp, CardBorder, RoundedCornerShape(26.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                tabs.forEach { (id, label, icon) ->
-                    val selected = currentTab == id
-                    val tint by animateColorAsState(
-                        if (selected) TealAccent else TextMuted,
-                        label = "tabTint"
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "oneUiTabs"
+            ) { tab ->
+                when (tab) {
+                    "modes" -> RoutinesScreen(
+                        isModesTab = true,
+                        itemsList = modes,
+                        hasWallpaperBackup = hasBackup,
+                        onCreateNew = {
+                            editorDefaultIsMode = true
+                            editingItem = null
+                            showEditor = true
+                        },
+                        onImportTemplate = { template ->
+                            editorDefaultIsMode = true
+                            editingItem = template.copy(id = 0L, isMode = true)
+                            showEditor = true
+                        },
+                        onEdit = { item ->
+                            editorDefaultIsMode = true
+                            editingItem = item
+                            showEditor = true
+                        },
+                        onToggle = viewModel::toggleRoutine,
+                        onRunNow = viewModel::runRoutineNow,
+                        onDelete = viewModel::deleteRoutine,
+                        onStopAll = viewModel::stopAllAudioAndSiren,
+                        onRestoreWallpaper = viewModel::restoreWallpaper
                     )
-                    val bg by animateColorAsState(
-                        if (selected) ObsidianSurfaceHigh else Color.Transparent,
-                        label = "tabBg"
+
+                    "routines" -> RoutinesScreen(
+                        isModesTab = false,
+                        itemsList = routines,
+                        hasWallpaperBackup = hasBackup,
+                        onCreateNew = {
+                            editorDefaultIsMode = false
+                            editingItem = null
+                            showEditor = true
+                        },
+                        onImportTemplate = { template ->
+                            editorDefaultIsMode = template.isMode
+                            editingItem = template.copy(id = 0L)
+                            showEditor = true
+                        },
+                        onEdit = { item ->
+                            editorDefaultIsMode = false
+                            editingItem = item
+                            showEditor = true
+                        },
+                        onToggle = viewModel::toggleRoutine,
+                        onRunNow = viewModel::runRoutineNow,
+                        onDelete = viewModel::deleteRoutine,
+                        onStopAll = viewModel::stopAllAudioAndSiren,
+                        onRestoreWallpaper = viewModel::restoreWallpaper
                     )
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(bg)
-                            .clickable { currentTab = id }
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
-                    }
+
+                    "lost" -> LostModeScreen(
+                        profile = lostProfile,
+                        hasWallpaperBackup = hasBackup,
+                        onSaveProfile = viewModel::saveLostProfile,
+                        onApplyWallpaper = viewModel::applyTestWallpaper,
+                        onRestoreWallpaper = viewModel::restoreWallpaper,
+                        onTestSiren = viewModel::testShortSiren,
+                        onStopSiren = viewModel::stopAllAudioAndSiren,
+                        onPreviewLostScreen = {
+                            context.startActivity(LostModeActivity.createIntent(context))
+                        }
+                    )
+
+                    "settings" -> VaultSecurityScreen(
+                        themeMode = themeMode,
+                        recordings = recordings,
+                        logs = logs,
+                        isDeviceAdminActive = isAdmin,
+                        onSelectTheme = viewModel::setThemeMode,
+                        onRequestPermissions = requestPermissions,
+                        onEnableDeviceAdmin = {
+                            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                                putExtra(
+                                    DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                                    DeviceControlHelper.deviceAdminComponent(context)
+                                )
+                                putExtra(
+                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                    "Allows Lost Mode routines to lock the screen immediately."
+                                )
+                            }
+                            runCatching { context.startActivity(intent) }
+                        },
+                        onPlayClip = viewModel::playVaultClip,
+                        onDeleteClip = viewModel::deleteVaultClip,
+                        onClearLogs = viewModel::clearLogs
+                    )
                 }
             }
         }
@@ -240,15 +263,17 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
 
     if (showEditor) {
         RoutineEditorSheet(
-            initial = editingRoutine,
+            initial = editingItem,
+            defaultIsMode = editorDefaultIsMode,
+            installedApps = installedApps,
             onDismiss = {
                 showEditor = false
-                editingRoutine = null
+                editingItem = null
             },
-            onSave = { routine ->
-                viewModel.saveRoutine(routine) {
+            onSave = { item ->
+                viewModel.saveRoutine(item) {
                     showEditor = false
-                    editingRoutine = null
+                    editingItem = null
                 }
             }
         )
