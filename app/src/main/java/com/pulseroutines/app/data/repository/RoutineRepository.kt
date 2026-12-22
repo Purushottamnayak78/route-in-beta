@@ -102,7 +102,7 @@ object OptionalTemplates {
             conditionMatchMode = MatchMode.ALL,
             conditions = listOf(RoutineCondition(ConditionType.SMS_KEYWORD)),
             actions = listOf(
-                RoutineAction(ActionType.SEND_LIVE_LOCATION, label = "Reply live GPS"),
+                RoutineAction(ActionType.SEND_LIVE_LOCATION, intValue = 2, boolValue = true, label = "GPS SMS → sender + saved"),
                 RoutineAction(ActionType.LOCK_SCREEN, label = "Lock screen"),
                 RoutineAction(ActionType.SET_VOLUME, intValue = 100, label = "Volume 100%"),
                 RoutineAction(ActionType.SET_LOST_WALLPAPER, label = "Lost wallpaper"),

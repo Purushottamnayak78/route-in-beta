@@ -287,8 +287,15 @@ object DeviceControlHelper {
     }
 
     @SuppressLint("MissingPermission")
-    fun sendLiveLocationSms(context: Context, recipient: String): String {
-        if (recipient.isBlank()) return "Skipped SMS: no recipient phone number"
+    suspend fun sendLiveLocationSms(
+        context: Context,
+        recipients: List<String>,
+        includeBatteryAndTime: Boolean = true,
+        ownerName: String = ""
+    ): String {
+        if (recipients.isEmpty()) {
+            return "Skipped SMS: no recipient number set"
+        }
         val hasSms = ContextCompat.checkSelfPermission(
             context, Manifest.permission.SEND_SMS
         ) == PackageManager.PERMISSION_GRANTED
@@ -301,17 +308,33 @@ object DeviceControlHelper {
                 context, Manifest.permission.ACCESS_COARSE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
 
-        val loc: Location? = if (hasLoc) getBestLastKnownLocation(context) else null
-        val (battery, _) = getBatteryInfo(context)
-        val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+        val loc: Location? = if (hasLoc) {
+            fetchFreshOrLastLocation(context)
+        } else null
 
-        val message = if (loc != null) {
-            val lat = String.format(Locale.US, "%.6f", loc.latitude)
-            val lng = String.format(Locale.US, "%.6f", loc.longitude)
-            "PulseRoutines Alert ($timeText) | Battery: $battery% | Location: https://maps.google.com/?q=$lat,$lng"
+        val header = if (ownerName.isNotBlank()) {
+            "PulseRoutines Alert ($ownerName)"
         } else {
-            "PulseRoutines Alert ($timeText) | Battery: $battery% | GPS unavailable right now."
+            "PulseRoutines Alert"
         }
+
+        val details = buildList {
+            if (includeBatteryAndTime) {
+                val (battery, _) = getBatteryInfo(context)
+                val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+                add(timeText)
+                add("Battery: $battery%")
+            }
+            if (loc != null) {
+                val lat = String.format(Locale.US, "%.6f", loc.latitude)
+                val lng = String.format(Locale.US, "%.6f", loc.longitude)
+                val acc = if (loc.hasAccuracy()) " (±${loc.accuracy.toInt()}m)" else ""
+                add("Location$acc: https://maps.google.com/?q=$lat,$lng")
+            } else {
+                add("GPS unavailable right now (turn on Location)")
+            }
+        }
+        val message = "$header | ${details.joinToString(" | ")}"
 
         return try {
             val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -320,11 +343,65 @@ object DeviceControlHelper {
                 @Suppress("DEPRECATION")
                 SmsManager.getDefault()
             }
-            smsManager.sendTextMessage(recipient, null, message, null, null)
-            "Live location SMS sent"
+            val parts = smsManager.divideMessage(message)
+            var sentCount = 0
+            recipients.forEach { number ->
+                runCatching {
+                    if (parts.size > 1) {
+                        smsManager.sendMultipartTextMessage(number, null, parts, null, null)
+                    } else {
+                        smsManager.sendTextMessage(number, null, message, null, null)
+                    }
+                    sentCount++
+                }
+            }
+            if (sentCount > 0) {
+                "Location SMS sent to $sentCount number${if (sentCount == 1) "" else "s"}"
+            } else {
+                "Failed to send SMS"
+            }
         } catch (e: Exception) {
             "SMS failed: ${e.message ?: "error"}"
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun fetchFreshOrLastLocation(context: Context): Location? {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            ?: return null
+
+        val cached = getBestLastKnownLocation(context)
+        val isFreshCache = cached != null && (System.currentTimeMillis() - cached.time) < 60_000L
+        if (isFreshCache) return cached
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val provider = when {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                else -> null
+            }
+            if (provider != null) {
+                val fresh = kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                    kotlinx.coroutines.suspendCancellableCoroutine<Location?> { cont ->
+                        val cancelSignal = android.os.CancellationSignal()
+                        cont.invokeOnCancellation { cancelSignal.cancel() }
+                        runCatching {
+                            lm.getCurrentLocation(
+                                provider,
+                                cancelSignal,
+                                ContextCompat.getMainExecutor(context)
+                            ) { location ->
+                                if (cont.isActive) cont.resumeWith(Result.success(location))
+                            }
+                        }.onFailure {
+                            if (cont.isActive) cont.resumeWith(Result.success(null))
+                        }
+                    }
+                }
+                if (fresh != null) return fresh
+            }
+        }
+        return cached
     }
 
     @SuppressLint("MissingPermission")

@@ -1,4 +1,4 @@
-# PulseRoutines v2.0.0
+# PulseRoutines v2.1.0
 
 A **minimal, One UI 7–inspired Modes & Routines app** for Android — optimized for **Galaxy S24 Ultra** (120Hz smooth Compose UI + true `#000000` AMOLED Dark + crisp Light theme switcher) and **100% offline**.
 
@@ -10,7 +10,7 @@ Build **your own** automations from scratch with **multiple IF conditions (`ALL 
 
 > **Direct 1-click download** — no coding or Git knowledge needed:
 >
-> [![Download PulseRoutines v2.0.0 APK](https://img.shields.io/badge/Download-PulseRoutines_v2.0.0.apk-1A73E8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download PulseRoutines v2.1.0 APK](https://img.shields.io/badge/Download-PulseRoutines_v2.1.0.apk-1A73E8?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
 
 - **Official Releases Page**: [github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest)
 - **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/purushotthamnayak1-ui/PulseRoutines/raw/apk-download/PulseRoutines-debug.apk)
@@ -19,9 +19,19 @@ Build **your own** automations from scratch with **multiple IF conditions (`ALL 
 
 ---
 
+## What's New in v2.1.0
+
+- **Predefined Location SMS Recipient Picker**: When you add **Send live location SMS**, choose **Predefined** (one or more saved phone numbers, comma-separated), **SMS sender** (replies to the triggering secret SMS), or **Both** (deduplicated!).
+- **Fresh Live GPS Fix**: Requests a fresh single GPS/Network location fix on Android 11+ (6s timeout) and includes accuracy (`±Xm`) inside the Google Maps link.
+- **Battery % & Timestamp Toggle + Multipart SMS**: Toggle extra details and send long alerts cleanly without truncation.
+
+*(See [RELEASE_NOTES.md](RELEASE_NOTES.md) for full details.)*
+
+---
+
 ## Minimal Light & AMOLED Dark Previews
 
-*(Design mockups matching the v2.0.0 One UI 7 minimal theme)*
+*(Design mockups matching the One UI 7 minimal theme)*
 
 | Routines (Light) | Modes (AMOLED Dark) | Multi-IF & THEN Builder | Settings & Theme |
 | :---: | :---: | :---: | :---: |
@@ -29,7 +39,7 @@ Build **your own** automations from scratch with **multiple IF conditions (`ALL 
 
 ---
 
-## What's New in v2.0.0
+## Highlights (v2.0.0+)
 
 - **Minimal One UI 7–Inspired Design**: Zero neon glow, zero heavy gradients — spacious headers, rounded grouped cards, calm Cobalt/Soft Blue accent, subtle 120Hz transitions.
 - **Light / AMOLED Dark / System Theme Switcher**: Switch instantly in **Settings → Appearance**. **AMOLED Dark** uses true `#000000` black for **Galaxy S24 Ultra** battery savings.

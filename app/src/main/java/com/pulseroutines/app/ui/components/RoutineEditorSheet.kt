@@ -67,6 +67,7 @@ import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.domain.model.RoutineAction
 import com.pulseroutines.app.domain.model.RoutineCondition
+import com.pulseroutines.app.engine.LocationSmsResolver
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.security.CryptoVault
 
@@ -330,6 +331,11 @@ fun RoutineEditorSheet(
                         trimmed.isBlank() -> errorMessage = "Enter a name for this ${if (isMode) "mode" else "routine"}."
                         conditions.isEmpty() -> errorMessage = "Add at least one IF condition."
                         actions.isEmpty() -> errorMessage = "Add at least one THEN action."
+                        actions.any {
+                            it.type == ActionType.SEND_LIVE_LOCATION &&
+                                it.intValue == LocationSmsResolver.MODE_PREDEFINED &&
+                                LocationSmsResolver.parsePhoneList(it.textValue).isEmpty()
+                        } -> errorMessage = "Enter at least one recipient phone number for Send live location SMS (or choose SMS sender)."
                         else -> {
                             onSave(
                                 Routine(
@@ -394,14 +400,20 @@ fun RoutineEditorSheet(
                 val defaultInt = when (type) {
                     ActionType.SET_BRIGHTNESS -> 25
                     ActionType.SET_RINGER_MODE -> 1
+                    ActionType.SEND_LIVE_LOCATION -> LocationSmsResolver.MODE_PREDEFINED
                     else -> 100
+                }
+                val defaultLabel = if (type == ActionType.SEND_LIVE_LOCATION) {
+                    LocationSmsResolver.summarizeLabel(defaultInt, "")
+                } else {
+                    type.displayName
                 }
                 actions.add(
                     RoutineAction(
                         type = type,
                         durationSeconds = defaultSec,
                         intValue = defaultInt,
-                        label = type.displayName
+                        label = defaultLabel
                     )
                 )
                 showActionPicker = false
@@ -733,6 +745,88 @@ private fun ActionCard(
                     Text(if (action.boolValue) "Turn ON" else "Turn OFF", color = colors.onSurfaceVariant)
                     Switch(checked = action.boolValue, onCheckedChange = { onUpdate(action.copy(boolValue = it)) })
                 }
+            }
+
+            ActionType.SEND_LIVE_LOCATION -> {
+                val safeMode = if (action.intValue in 0..2) action.intValue else LocationSmsResolver.MODE_PREDEFINED
+                Text(
+                    text = "Send location & details to:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        LocationSmsResolver.MODE_PREDEFINED to "Predefined",
+                        LocationSmsResolver.MODE_SENDER_REPLY to "SMS sender",
+                        LocationSmsResolver.MODE_BOTH to "Both"
+                    ).forEach { (mode, label) ->
+                        val selected = safeMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) colors.primary else colors.surfaceVariant)
+                                .clickable {
+                                    onUpdate(
+                                        action.copy(
+                                            intValue = mode,
+                                            label = LocationSmsResolver.summarizeLabel(mode, action.textValue)
+                                        )
+                                    )
+                                }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (safeMode != LocationSmsResolver.MODE_SENDER_REPLY) {
+                    OutlinedTextField(
+                        value = action.textValue,
+                        onValueChange = { raw ->
+                            onUpdate(
+                                action.copy(
+                                    intValue = safeMode,
+                                    textValue = raw,
+                                    label = LocationSmsResolver.summarizeLabel(safeMode, raw)
+                                )
+                            )
+                        },
+                        label = { Text("Recipient phone number(s)") },
+                        placeholder = { Text("+919876543210, +919811122233") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Include battery % & timestamp", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Switch(
+                        checked = action.boolValue,
+                        onCheckedChange = { onUpdate(action.copy(boolValue = it)) }
+                    )
+                }
+
+                val hint = when (safeMode) {
+                    LocationSmsResolver.MODE_PREDEFINED -> "Sends fresh GPS link (±accuracy) to every predefined number above."
+                    LocationSmsResolver.MODE_SENDER_REPLY -> "Replies to whoever sent the secret SMS (falls back to Lost Mode phone on manual run)."
+                    else -> "Sends to both your predefined number(s) and the SMS sender (no duplicates)."
+                }
+                Text(hint, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
 
             ActionType.SPEAK_TEXT, ActionType.SHOW_NOTIFICATION -> {

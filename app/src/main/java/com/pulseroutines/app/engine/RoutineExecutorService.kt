@@ -71,7 +71,6 @@ class RoutineExecutorService : Service() {
         val summaryParts = mutableListOf<String>()
         app.routineRepository.markTriggered(routine.id)
         val profile = app.vaultPreferences.getLostModeProfile()
-        val smsTarget = replyPhone.ifBlank { profile.contactPhone }
 
         for (action in routine.actions) {
             updateNotification(routine.name, action.label.ifBlank { action.type.displayName })
@@ -108,7 +107,20 @@ class RoutineExecutorService : Service() {
                 }
 
                 ActionType.SEND_LIVE_LOCATION -> {
-                    summaryParts.add(DeviceControlHelper.sendLiveLocationSms(this, smsTarget))
+                    val recipients = LocationSmsResolver.resolveRecipients(
+                        mode = action.intValue,
+                        predefinedRaw = action.textValue,
+                        triggeringSmsSender = replyPhone,
+                        fallbackLostModePhone = profile.contactPhone
+                    )
+                    summaryParts.add(
+                        DeviceControlHelper.sendLiveLocationSms(
+                            context = this,
+                            recipients = recipients,
+                            includeBatteryAndTime = action.boolValue,
+                            ownerName = profile.ownerName
+                        )
+                    )
                 }
 
                 ActionType.LOCK_SCREEN -> {
