@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,31 +32,36 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.engine.SensorMonitorService
+import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.ui.components.FrostedGlassCard
 import com.pulseroutines.app.ui.components.ProfileAvatar
+import com.pulseroutines.app.ui.components.RouteInLogoMark
 import com.pulseroutines.app.ui.components.bouncyClick
 import com.pulseroutines.app.ui.theme.LocalGlassPalette
 
 /**
- * Editorial frosted-glass Home dashboard inspired by the attached reference:
- * profile greeting header, oversized hero figure, dotted ruler, signature 3-tile
- * Ink Black / Coral / Warm Cream Bento grid, and bouncy active rule cards.
+ * Editorial frosted-glass Route-in Home dashboard:
+ * profile greeting header, top-right Settings gear button, oversized hero figure,
+ * dotted ruler, signature 3-tile Ink Black / Coral / Warm Cream Bento grid, and bouncy cards.
  */
 @Composable
 fun DashboardScreen(
@@ -64,7 +70,8 @@ fun DashboardScreen(
     hardwareSensorCount: Int,
     runLogCount: Int,
     hasWallpaperBackup: Boolean,
-    onOpenProfile: () -> Unit,
+    onScrollChanged: (Float) -> Unit = {},
+    onOpenSettings: () -> Unit,
     onOpenRoutines: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenLostMode: () -> Unit,
@@ -76,6 +83,12 @@ fun DashboardScreen(
 ) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+
+    val scrollPx by remember {
+        derivedStateOf { listState.firstVisibleItemIndex * 240f + listState.firstVisibleItemScrollOffset }
+    }
+    LaunchedEffect(scrollPx) { onScrollChanged(scrollPx) }
 
     val enabledCount = routines.count { it.isEnabled }
     val activeSensorRules = routines.count { r ->
@@ -88,13 +101,14 @@ fun DashboardScreen(
     )
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top profile greeting row
+        // Top profile greeting row + top-right Settings gear icon
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -102,7 +116,7 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier.bouncyClick(onClick = onOpenProfile),
+                    modifier = Modifier.bouncyClick(onClick = onOpenSettings),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ProfileAvatar(
@@ -112,11 +126,15 @@ fun DashboardScreen(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = "Hello,",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RouteInLogoMark(size = 15.dp, animated = false)
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Route-in",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = glass.coralBg
+                            )
+                        }
                         Text(
                             text = profile.name.ifBlank { "Set up profile" },
                             style = MaterialTheme.typography.titleMedium,
@@ -156,6 +174,21 @@ fun DashboardScreen(
                             contentDescription = "Stop siren/audio",
                             tint = colors.onBackground,
                             modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(glass.inkTileBg)
+                            .bouncyClick(onClick = onOpenSettings),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = glass.inkTileFg,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -400,8 +433,7 @@ fun DashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(item.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                            val joiner = if (item.conditionMatchMode == MatchMode.ALL) " & " else " or "
-                            val ifLine = item.conditions.joinToString(joiner) { it.type.displayName }.ifBlank { "No conditions" }
+                            val ifLine = TriggerMatcher.formatBooleanFormula(item.conditions, item.conditionMatchMode).ifBlank { "No conditions" }
                             Text("IF $ifLine • ${item.actions.size} THEN", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                         }
                         Box(

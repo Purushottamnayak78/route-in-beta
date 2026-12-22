@@ -1,6 +1,7 @@
 package com.pulseroutines.app.ui.state
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,15 +9,21 @@ import com.pulseroutines.app.BuildConfig
 import com.pulseroutines.app.PulseRoutinesApp
 import com.pulseroutines.app.data.local.ChangeHistoryEntity
 import com.pulseroutines.app.data.local.ExecutionLogEntity
+import com.pulseroutines.app.domain.model.AppSettingsPrefs
+import com.pulseroutines.app.domain.model.ConnectedDevicesState
 import com.pulseroutines.app.domain.model.HardwareSensorInfo
 import com.pulseroutines.app.domain.model.InstalledAppRef
 import com.pulseroutines.app.domain.model.LostModeProfile
+import com.pulseroutines.app.domain.model.PerformanceMode
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.domain.model.VaultRecording
+import com.pulseroutines.app.engine.AutoUpdateJobService
 import com.pulseroutines.app.engine.DeviceControlHelper
+import com.pulseroutines.app.engine.DeviceDiscoveryHelper
 import com.pulseroutines.app.engine.GitHubUpdater
+import com.pulseroutines.app.engine.ImageCropHelper
 import com.pulseroutines.app.engine.MediaVaultRecorder
 import com.pulseroutines.app.engine.ReleaseUpdateInfo
 import com.pulseroutines.app.engine.RoutineBackupCodec
@@ -32,9 +39,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -44,6 +48,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val themeMode: StateFlow<ThemeMode> = vaultPrefs.themeModeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.LIGHT)
+
+    val appSettings: StateFlow<AppSettingsPrefs> = vaultPrefs.appSettingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettingsPrefs())
 
     val userProfile: StateFlow<UserProfile> = vaultPrefs.userProfileFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserProfile())
@@ -72,6 +79,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _hardwareSensors = MutableStateFlow<List<HardwareSensorInfo>>(emptyList())
     val hardwareSensors: StateFlow<List<HardwareSensorInfo>> = _hardwareSensors.asStateFlow()
 
+    private val _connectedDevices = MutableStateFlow(ConnectedDevicesState())
+    val connectedDevices: StateFlow<ConnectedDevicesState> = _connectedDevices.asStateFlow()
+
+    private val _pendingAvatarBitmap = MutableStateFlow<Bitmap?>(null)
+    val pendingAvatarBitmap: StateFlow<Bitmap?> = _pendingAvatarBitmap.asStateFlow()
+
     private val _isDeviceAdminActive = MutableStateFlow(DeviceControlHelper.isDeviceAdminActive(app))
     val isDeviceAdminActive: StateFlow<Boolean> = _isDeviceAdminActive.asStateFlow()
 
@@ -97,13 +110,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             _installedApps.value = DeviceControlHelper.getInstalledApps(app)
             _hardwareSensors.value = SensorMonitorService.listHardwareSensors(app)
+            _connectedDevices.value = DeviceDiscoveryHelper.inspect(app)
             vaultPrefs.setHasWallpaperBackup(WallpaperHelper.hasBackup(app))
             SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
         }
     }
 
+    fun refreshConnectedDevices() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _connectedDevices.value = DeviceDiscoveryHelper.inspect(app)
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { vaultPrefs.saveThemeMode(mode) }
+    }
+
+    fun setFontScale(scale: Float) {
+        viewModelScope.launch { vaultPrefs.saveFontScale(scale) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { vaultPrefs.saveHapticsEnabled(enabled) }
+    }
+
+    fun setClickSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch { vaultPrefs.saveClickSoundEnabled(enabled) }
+    }
+
+    fun setPerformanceMode(mode: PerformanceMode) {
+        viewModelScope.launch { vaultPrefs.savePerformanceMode(mode) }
+    }
+
+    fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            vaultPrefs.saveAutoCheckUpdatesEnabled(enabled)
+            AutoUpdateJobService.syncSchedule(app, enabled)
+            _toast.value = if (enabled) "Auto-check every 3 days enabled" else "Auto-check disabled"
+        }
+    }
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        viewModelScope.launch { vaultPrefs.saveOnboardingCompleted(completed) }
     }
 
     fun saveUserProfile(profile: UserProfile) {
@@ -113,23 +161,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateProfilePhoto(sourceUri: Uri) {
+    fun openAvatarEditor(sourceUri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            val destFile = File(app.filesDir, "profile_photo.jpg")
-            val ok = runCatching {
-                app.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    FileOutputStream(destFile).use { output -> input.copyTo(output) }
-                }
-                true
-            }.getOrDefault(false)
-            if (ok) {
-                val current = userProfile.value
-                vaultPrefs.saveUserProfile(current.copy(photoPath = destFile.absolutePath))
-                _toast.value = "Profile photo updated"
+            val upright = ImageCropHelper.loadUprightBitmap(app, sourceUri)
+            if (upright != null) {
+                _pendingAvatarBitmap.value = upright
             } else {
                 _toast.value = "Could not load photo"
             }
         }
+    }
+
+    fun applyEditedAvatar(bitmap: Bitmap) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                val path = ImageCropHelper.saveAvatar(app, bitmap)
+                val current = userProfile.value
+                vaultPrefs.saveUserProfile(current.copy(photoPath = path))
+                true
+            }.getOrDefault(false)
+            _pendingAvatarBitmap.value = null
+            _toast.value = if (ok) "Profile photo updated" else "Could not save edited photo"
+        }
+    }
+
+    fun dismissAvatarEditor() {
+        _pendingAvatarBitmap.value = null
     }
 
     fun saveRoutine(routine: Routine, onSaved: () -> Unit) {

@@ -14,6 +14,9 @@
     <!-- Hardware sensor triggers (step detector, motion, body sensors) -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <!-- Dual-SIM discovery for Mobile Data condition -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
     <!-- SMS keyword trigger & emergency location reply -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -133,6 +136,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Monitors user-configured hardware sensors (gyroscope, accelerometer, proximity, light, magnetometer, barometer) strictly while matching automation routines are enabled." />
         </service>
+
+        <service
+            android:name=".engine.AutoUpdateJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
             android:name=".receivers.RoutineDeviceAdminReceiver"

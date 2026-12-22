@@ -61,7 +61,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.pulseroutines.app.domain.model.ActionType
+import com.pulseroutines.app.domain.model.ConditionJoiner
 import com.pulseroutines.app.domain.model.ConditionType
+import com.pulseroutines.app.domain.model.ConnectedDevicesState
 import com.pulseroutines.app.domain.model.InstalledAppRef
 import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
@@ -70,10 +72,11 @@ import com.pulseroutines.app.domain.model.RoutineCondition
 import com.pulseroutines.app.engine.LocationSmsResolver
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.security.CryptoVault
+import com.pulseroutines.app.ui.theme.LocalGlassPalette
 
 /**
- * Full Samsung Modes & Routines style Multi-IF (ALL / ANY) + Multi-THEN visual builder.
- * Gives users complete freedom over conditions, actions, ordering, and parameters.
+ * Full Samsung Modes & Routines style Multi-IF (true mixed AND/OR chains: A AND B OR C)
+ * + real device discovery pickers + Multi-THEN visual builder.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,11 +84,15 @@ fun RoutineEditorSheet(
     initial: Routine?,
     defaultIsMode: Boolean,
     installedApps: List<InstalledAppRef>,
+    connectedDevices: ConnectedDevicesState = ConnectedDevicesState(),
+    existingModes: List<Routine> = emptyList(),
+    onRefreshDevices: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (Routine) -> Unit
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val glass = LocalGlassPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
@@ -108,6 +115,7 @@ fun RoutineEditorSheet(
     var showActionPicker by remember { mutableStateOf(false) }
     var pickingAudioIndex by remember { mutableIntStateOf(-1) }
     var pickingAppIndex by remember { mutableIntStateOf(-1) }
+    var pickingConditionAppIndex by remember { mutableIntStateOf(-1) }
     var timePickerTarget by remember { mutableStateOf<Pair<Int, Boolean>?>(null) } // index to isStart
 
     val audioPicker = rememberLauncherForActivityResult(
@@ -178,7 +186,7 @@ fun RoutineEditorSheet(
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (selected) colors.primaryContainer else colors.background)
                             .border(1.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(12.dp))
-                            .clickable { isMode = flag }
+                            .bouncyClick(scaleDown = 0.96f) { isMode = flag }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -191,7 +199,7 @@ fun RoutineEditorSheet(
                 }
             }
 
-            // IF SECTION
+            // IF SECTION (supports true mixed boolean chains: A AND B OR C)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -207,56 +215,116 @@ fun RoutineEditorSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("IF  (${conditions.size})", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    TextButton(onClick = { showConditionPicker = true }) {
+                    TextButton(onClick = {
+                        onRefreshDevices()
+                        showConditionPicker = true
+                    }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Add condition")
                     }
                 }
 
-                // Multi-IF ALL (AND) vs ANY (OR) toggle when 2+ conditions
+                // Quick boolean preset + live formula preview when 2+ conditions
                 AnimatedVisibility(visible = conditions.size >= 2) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MatchMode.entries.forEach { mode ->
-                            val selected = matchMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) colors.primary else colors.surface)
-                                    .border(1.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(10.dp))
-                                    .clickable { matchMode = mode }
-                                    .padding(vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    mode.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) colors.onPrimary else colors.onSurfaceVariant
-                                )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(ConditionJoiner.AND to "Set all AND", ConditionJoiner.OR to "Set all OR").forEach { (j, label) ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
+                                        .bouncyClick(scaleDown = 0.95f) {
+                                            matchMode = if (j == ConditionJoiner.AND) MatchMode.ALL else MatchMode.ANY
+                                            for (i in 1 until conditions.size) {
+                                                conditions[i] = conditions[i].copy(joinWithPrev = j)
+                                            }
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                }
                             }
+                        }
+
+                        // Live boolean formula chip
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(glass.coralBg.copy(alpha = 0.10f))
+                                .border(1.dp, glass.coralBg.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = "Logic: ${TriggerMatcher.formatBooleanFormula(conditions, matchMode)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = glass.coralBg
+                            )
                         }
                     }
                 }
 
                 if (conditions.isEmpty()) {
                     Text(
-                        "Tap \"Add condition\" to pick one or more triggers.",
+                        "Tap \"Add condition\" to pick one or more triggers. Combine them freely with AND / OR.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant
                     )
                 }
 
                 conditions.forEachIndexed { idx, cond ->
+                    // Per-condition AND / OR joiner pill between consecutive conditions
+                    if (idx > 0) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(modifier = Modifier.weight(1f).height(1.dp).background(colors.outline))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            listOf(ConditionJoiner.AND, ConditionJoiner.OR).forEach { joiner ->
+                                val active = cond.joinWithPrev == joiner
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(if (active) glass.coralBg else colors.surface)
+                                        .border(1.dp, if (active) glass.coralBg else colors.outline, RoundedCornerShape(99.dp))
+                                        .bouncyClick(scaleDown = 0.90f) {
+                                            conditions[idx] = cond.copy(joinWithPrev = joiner)
+                                            matchMode = if (conditions.drop(1).all { it.joinWithPrev == ConditionJoiner.OR }) MatchMode.ANY else MatchMode.ALL
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = joiner.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) glass.coralFg else colors.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f).height(1.dp).background(colors.outline))
+                        }
+                    }
+
                     ConditionCard(
                         cond = cond,
+                        connectedDevices = connectedDevices,
+                        existingModes = existingModes,
+                        onRefreshDevices = onRefreshDevices,
                         onUpdate = { updated -> conditions[idx] = updated },
                         onRemove = { conditions.removeAt(idx) },
                         onPickStart = { timePickerTarget = idx to true },
-                        onPickEnd = { timePickerTarget = idx to false }
+                        onPickEnd = { timePickerTarget = idx to false },
+                        onPickConditionApp = { pickingConditionAppIndex = idx }
                     )
                 }
             }
@@ -341,7 +409,7 @@ fun RoutineEditorSheet(
                                 Routine(
                                     id = initial?.id ?: 0L,
                                     name = trimmed,
-                                    description = "${conditions.size} IF (${matchMode.label}) → ${actions.size} THEN",
+                                    description = "${TriggerMatcher.formatBooleanFormula(conditions, matchMode)} → ${actions.size} THEN",
                                     isMode = isMode,
                                     iconKey = initial?.iconKey ?: if (isMode) "sleep" else "routine",
                                     isEnabled = initial?.isEnabled ?: true,
@@ -457,7 +525,42 @@ fun RoutineEditorSheet(
         )
     }
 
-    // Time picker modal for TIME_PERIOD condition
+    // App picker dialog for APP_OPENED / GAME_PLAYED conditions
+    if (pickingConditionAppIndex in conditions.indices) {
+        AlertDialog(
+            onDismissRequest = { pickingConditionAppIndex = -1 },
+            containerColor = colors.surface,
+            title = { Text("Choose app trigger") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(installedApps, key = { it.packageName }) { appRef ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    conditions[pickingConditionAppIndex] = conditions[pickingConditionAppIndex].copy(
+                                        textParam = appRef.packageName,
+                                        label = appRef.label
+                                    )
+                                    pickingConditionAppIndex = -1
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Apps, contentDescription = null, tint = colors.primary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(appRef.label, color = colors.onSurface)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickingConditionAppIndex = -1 }) { Text("Close") }
+            }
+        )
+    }
+
+    // Time picker modal for TIME_PERIOD / SPECIFIC_TIME condition
     timePickerTarget?.let { (idx, isStart) ->
         if (idx in conditions.indices) {
             val currentMin = if (isStart) conditions[idx].startMinute else conditions[idx].endMinute
@@ -489,12 +592,17 @@ fun RoutineEditorSheet(
 @Composable
 private fun ConditionCard(
     cond: RoutineCondition,
+    connectedDevices: ConnectedDevicesState,
+    existingModes: List<Routine>,
+    onRefreshDevices: () -> Unit,
     onUpdate: (RoutineCondition) -> Unit,
     onRemove: () -> Unit,
     onPickStart: () -> Unit,
-    onPickEnd: () -> Unit
+    onPickEnd: () -> Unit,
+    onPickConditionApp: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val glass = LocalGlassPalette.current
     var smsDraft by remember { mutableStateOf("") }
     var sendersDraft by remember { mutableStateOf(cond.trustedSenders.joinToString(", ")) }
 
@@ -515,6 +623,27 @@ private fun ConditionCard(
         }
 
         when (cond.type) {
+            ConditionType.MODE_ACTIVE -> {
+                if (existingModes.isEmpty()) {
+                    Text("Create a Mode first to trigger when it is active.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                } else {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        existingModes.forEach { m ->
+                            val selected = cond.textParam == m.name
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (selected) colors.primary else colors.surfaceVariant)
+                                    .bouncyClick { onUpdate(cond.copy(textParam = m.name, label = m.name)) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(m.name, style = MaterialTheme.typography.labelSmall, color = if (selected) colors.onPrimary else colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+
             ConditionType.SHAKE_PHONE -> {
                 Text("Shake sensitivity", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -524,7 +653,7 @@ private fun ConditionCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) colors.primary else colors.surfaceVariant)
-                                .clickable { onUpdate(cond.copy(intParam = thresh, label = "Shake ($label)")) }
+                                .bouncyClick { onUpdate(cond.copy(intParam = thresh, label = "Shake ($label)")) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(label, color = if (active) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -547,15 +676,160 @@ private fun ConditionCard(
                 )
             }
 
-            ConditionType.BLUETOOTH_CONNECTED, ConditionType.WIFI_CONNECTED -> {
+            ConditionType.BLUETOOTH_DEVICE -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (connectedDevices.hasBluetoothPerm) {
+                            "Paired Bluetooth devices (${connectedDevices.bluetoothDevices.size})"
+                        } else {
+                            "Grant Bluetooth permission to fetch paired devices"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    TextButton(onClick = onRefreshDevices) { Text("Refresh") }
+                }
+
+                if (connectedDevices.bluetoothDevices.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        connectedDevices.bluetoothDevices.forEach { dev ->
+                            val selected = cond.textParam.equals(dev.name, ignoreCase = true) ||
+                                (dev.address.isNotBlank() && cond.textParam.equals(dev.address, ignoreCase = true))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (selected) glass.coralBg else colors.surfaceVariant)
+                                    .bouncyClick {
+                                        onUpdate(cond.copy(textParam = dev.name, label = dev.name))
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (dev.isConnected) "● ${dev.name}" else dev.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) glass.coralFg else colors.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = cond.textParam,
-                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
-                    label = { Text(if (cond.type == ConditionType.WIFI_CONNECTED) "Network name filter (optional)" else "Device name filter (optional)") },
+                    onValueChange = { onUpdate(cond.copy(textParam = it, label = it.ifBlank { "Any Bluetooth" })) },
+                    label = { Text("Selected device / name filter (optional)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            ConditionType.WIFI_NETWORK -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val ssidLabel = when {
+                        connectedDevices.currentWifiSsid.isNotBlank() -> "Connected: ${connectedDevices.currentWifiSsid}"
+                        !connectedDevices.hasLocationPerm -> "Grant Location permission to read Wi-Fi name"
+                        connectedDevices.isWifiOn -> "Wi-Fi ON (not connected)"
+                        else -> "Wi-Fi is OFF"
+                    }
+                    Text(ssidLabel, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onRefreshDevices) { Text("Scan") }
+                }
+
+                if (connectedDevices.currentWifiSsid.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            onUpdate(cond.copy(textParam = connectedDevices.currentWifiSsid, label = connectedDevices.currentWifiSsid))
+                        },
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        Text("Use \"${connectedDevices.currentWifiSsid}\"")
+                    }
+                }
+
+                OutlinedTextField(
+                    value = cond.textParam,
+                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
+                    label = { Text("Wi-Fi network SSID filter") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ConditionType.MOBILE_DATA -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (cond.boolParam) "Mobile data ON" else "Mobile data OFF", color = colors.onSurfaceVariant)
+                    Switch(checked = cond.boolParam, onCheckedChange = { onUpdate(cond.copy(boolParam = it)) })
+                }
+
+                if (connectedDevices.simCards.isNotEmpty()) {
+                    Text("Active SIM cards detected:", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        connectedDevices.simCards.forEach { sim ->
+                            val tag = "SIM ${sim.slotIndex + 1} (${sim.carrierName.ifBlank { sim.displayName }})"
+                            val selected = cond.textParam == sim.subscriptionId.toString() || cond.textParam == tag
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(if (selected) glass.coralBg else colors.surfaceVariant)
+                                    .bouncyClick { onUpdate(cond.copy(textParam = tag, label = tag)) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(tag, style = MaterialTheme.typography.labelSmall, color = if (selected) glass.coralFg else colors.onSurface)
+                            }
+                        }
+                    }
+                } else if (!connectedDevices.hasPhoneStatePerm) {
+                    Text("Grant Phone/SIM permission in Settings to pick SIM 1 / SIM 2.", style = MaterialTheme.typography.labelSmall, color = glass.coralBg)
+                }
+            }
+
+            ConditionType.ANDROID_AUTO_CONNECTED -> {
+                val status = when {
+                    connectedDevices.isAndroidAutoActive -> "Android Auto is currently ACTIVE"
+                    connectedDevices.isAndroidAutoInstalled -> "Android Auto installed • Waiting for car connect"
+                    else -> "Android Auto app not detected on this device"
+                }
+                Text(status, style = MaterialTheme.typography.labelSmall, color = glass.coralBg)
+                Text(
+                    "Tip: Pair this with Wait 2s → Play audio file (standalone) to avoid replacing your music player.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+            }
+
+            ConditionType.APP_OPENED, ConditionType.GAME_PLAYED -> {
+                OutlinedButton(onClick = onPickConditionApp, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Rounded.Apps, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (cond.textParam.isBlank()) "Choose installed app" else cond.label.ifBlank { cond.textParam })
+                }
+            }
+
+            ConditionType.SPECIFIC_TIME -> {
+                OutlinedButton(onClick = onPickStart, modifier = Modifier.fillMaxWidth()) {
+                    Text("At ${TriggerMatcher.formatMinute(cond.startMinute)}")
+                }
+                DayOfWeekRow(cond, onUpdate)
             }
 
             ConditionType.TIME_PERIOD -> {
@@ -567,24 +841,7 @@ private fun ConditionCard(
                         Text("To ${TriggerMatcher.formatMinute(cond.endMinute)}")
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S").forEach { (d, label) ->
-                        val active = d in cond.daysOfWeek
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) colors.primary else colors.surfaceVariant)
-                                .clickable {
-                                    val updated = if (active) cond.daysOfWeek - d else cond.daysOfWeek + d
-                                    onUpdate(cond.copy(daysOfWeek = updated))
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
-                        }
-                    }
-                }
+                DayOfWeekRow(cond, onUpdate)
             }
 
             ConditionType.BATTERY_BELOW, ConditionType.BATTERY_ABOVE -> {
@@ -609,7 +866,7 @@ private fun ConditionCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (selected) colors.primary else colors.surfaceVariant)
-                                .clickable { onUpdate(cond.copy(intParam = m)) }
+                                .bouncyClick { onUpdate(cond.copy(intParam = m)) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(label, color = if (selected) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -618,11 +875,53 @@ private fun ConditionCard(
                 }
             }
 
-            ConditionType.SCREEN_STATE -> {
+            ConditionType.WIFI_STATE, ConditionType.FLIGHT_MODE, ConditionType.POWER_SAVING,
+            ConditionType.DARK_MODE, ConditionType.MOBILE_HOTSPOT, ConditionType.SCREEN_STATE -> {
+                val (onLabel, offLabel) = when (cond.type) {
+                    ConditionType.SCREEN_STATE -> "Screen unlocked" to "Screen locked"
+                    else -> "Turned ON" to "Turned OFF"
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (cond.boolParam) "Screen unlocked" else "Screen locked", color = colors.onSurfaceVariant)
+                    Text(if (cond.boolParam) onLabel else offLabel, color = colors.onSurfaceVariant)
                     Switch(checked = cond.boolParam, onCheckedChange = { onUpdate(cond.copy(boolParam = it)) })
                 }
+            }
+
+            ConditionType.WIFI_STRENGTH -> {
+                OutlinedTextField(
+                    value = (if (cond.intParam in 1..4) cond.intParam else 2).toString(),
+                    onValueChange = { raw ->
+                        val bars = (raw.filter { it.isDigit() }.toIntOrNull() ?: 2).coerceIn(1, 4)
+                        onUpdate(cond.copy(intParam = bars))
+                    },
+                    label = { Text("Minimum signal bars (1–4)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ConditionType.PLACE -> {
+                OutlinedTextField(
+                    value = cond.textParam,
+                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
+                    label = { Text("Location label or lat,lng") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Tip: Background GPS geofencing requires 'Allow all the time' location access.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+
+            ConditionType.NOTIFICATION_RECEIVED, ConditionType.NFC_TAGGED -> {
+                OutlinedTextField(
+                    value = cond.textParam,
+                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
+                    label = { Text(if (cond.type == ConditionType.NFC_TAGGED) "NFC tag ID or name" else "App name or keyword") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             ConditionType.SMS_KEYWORD -> {
@@ -654,7 +953,42 @@ private fun ConditionCard(
                 )
             }
 
+            ConditionType.SAMSUNG_DEX, ConditionType.SMART_VIEW, ConditionType.LINK_TO_WINDOWS,
+            ConditionType.MULTI_CONTROL, ConditionType.S_PEN_ACTION, ConditionType.BUTTON_ACTION -> {
+                Text(
+                    "Note: One UI exposes limited public APIs for ${cond.type.displayName}. You can still trigger this rule manually or pair it with other conditions.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+
             else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun DayOfWeekRow(
+    cond: RoutineCondition,
+    onUpdate: (RoutineCondition) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S").forEach { (d, label) ->
+            val active = d in cond.daysOfWeek
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (active) colors.primary else colors.surfaceVariant)
+                    .bouncyClick {
+                        val updated = if (active) cond.daysOfWeek - d else cond.daysOfWeek + d
+                        onUpdate(cond.copy(daysOfWeek = updated))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+            }
         }
     }
 }

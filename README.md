@@ -1,23 +1,23 @@
-# PulseRoutines v3.0.0
+# Route-in v4.0.0
 
-A **stunning, frosted-glass Bento automation app** for Android — optimized for **Galaxy S24 Ultra** (120Hz bouncy spring animations + warm alabaster Light & pure `#000000` AMOLED Dark modes) and built to go **beyond Samsung Modes & Routines**.
+A **stunning, liquid-frosted-glass Bento automation app** for Android (formerly PulseRoutines) — optimized for **Galaxy S24 Ultra** (120Hz bouncy spring animations, gliding liquid-light island pill, warm alabaster Light & pure `#000000` AMOLED Dark modes) and built to go **beyond Samsung Modes & Routines**.
 
 ---
 
 ## Download APK (Android 8.0+)
 
-> **Direct 1-click download** — no coding or Git knowledge needed:
+> **Direct 1-click download** — upgrades seamlessly in-place from PulseRoutines v3.0.0 with zero data loss:
 >
-> [![Download PulseRoutines v3.0.0 APK](https://img.shields.io/badge/Download-PulseRoutines_v3.0.0.apk-F26649?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download Route-in v4.0.0 APK](https://img.shields.io/badge/Download-Route--in_v4.0.0.apk-F26649?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
 
 - **Official Releases Page**: [github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest)
 - **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/purushotthamnayak1-ui/PulseRoutines/raw/apk-download/PulseRoutines-debug.apk)
-- **Future Updates**: Built-in **Profile & Settings → Software Update → Check** pulls new APKs directly from GitHub inside the app!
+- **Auto & Manual Updates**: Open **Top-Right Settings → Software Update** to check manually anytime, or enable the **3-day automatic background update notification**!
 - **Min Android**: 8.0 (API 26) • **Target SDK**: 35 (Android 15)
 
 ---
 
-## Frosted-Glass Bento Previews (v3.0.0)
+## Frosted-Glass Bento Previews
 
 | Home (Frosted Light) | Home (AMOLED Dark) | History Logs & Undo | Profile, Updater & Backup |
 | :---: | :---: | :---: | :---: |
@@ -25,25 +25,28 @@ A **stunning, frosted-glass Bento automation app** for Android — optimized for
 
 ---
 
-## Major Highlights in v3.0.0
+## Major Highlights in Route-in v4.0.0
 
-- **Editorial Frosted-Glass Bento UI** with **Ink Black**, **Coral Terracotta**, and **Warm Cream** accent tiles, floating dark pill navigation bar, standalone circular coral `+` FAB, and **bouncy spring animations** on every button/card.
-- **Light / AMOLED Dark / System Theme Switcher** right inside **Profile & Settings**.
-- **All Hardware Phone Sensors as IF Conditions**: Gyroscope wrist twist, **Shake phone** (Gentle / Normal / Hard sensitivity — e.g. *Shake → Toggle Flashlight ON/OFF*!), Flip face down, Proximity covered, Ambient light lux (dark/bright), Magnetometer field, Step detector, and Barometer pressure change!
-- **Live Hardware Sensor Inspector** showing every real sensor detected on your phone.
-- **In-App `Check for Update`** pulling directly from GitHub Releases with progress bar & changelog dialog.
-- **History Logs + One-Tap `Undo`**: Revert edits, flips, creations, and deletions right from the **History** tab.
-- **Local Backup (Export / Import JSON)**: Save and restore all your routines, modes, and theme safely on-device.
-- **Editable Local Profile**: Custom profile photo, display name, bio, and contact details (encrypted locally with Android Keystore AES-256-GCM).
-- **Standalone Car / Android Auto Audio**: Plays picked audio clips via `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` — never replaces Spotify/music player!
-- **Lost Phone Rescue**: Secret SMS (salted SHA-256 + trusted sender allowlist) sends **fresh GPS link (±accuracy)** to **predefined number(s)**, SMS sender, or both; locks screen; sounds a 2-min synthesized siren; sets temp return wallpaper (with backup/restore); and saves private audio/video clips.
+- **Rebrand to `Route-in` & Minimal Icon**: New geometric 6-petal rosette launcher icon inspired by Claude / ChatGPT. Keeps the same package ID so existing users update cleanly in-place!
+- **Ultra-Smooth 120Hz Motion & Liquid-Glass Island**: Smooth horizontal page swiping (`Home | Routines | History`) with an elastic gliding active pill and a **liquid-light shimmer band** passing through the frosted-glass pill as you scroll.
+- **Real Device Discovery Pickers**:
+  - `Bluetooth device` fetches your actual paired devices (with live connected badges).
+  - `Wi-Fi network` reads your currently connected Wi-Fi SSID.
+  - `Mobile data` detects active Dual-SIM cards (`SIM 1`, `SIM 2`).
+  - `Android Auto` checks live car projection status.
+  - `App opened` / `Game is being played` picks from real installed apps.
+- **45+ Samsung-Style IF Conditions & Mixed Boolean Logic**: Combine triggers freely with per-condition **`AND` / `OR` pills** (`A AND B OR C`) plus a live formula preview, alongside reorderable multi-step `THEN` actions.
+- **Futuristic 4-Step Animated Setup Guide**: Welcome animation, Profile creation with built-in photo cropper, interactive Permissions checklist, and Theme / Motion Feel setup (replayable from Settings).
+- **Top-Right Settings Hub**: Theme (`System` / `Light` / `Dark`), **Font Size**, **Haptics**, **Click Sounds**, **Performance vs Battery Saver mode**, **History of Changes** shortcut, **JSON Backup (Export/Import)**, **Software Update + 3-Day Auto-Check**, **small `(i)` info tooltip buttons** next to toggles, Hardware Sensors Inspector, Private Recordings Vault, and **Developer Card (`Developed by: Purushottam Nayak`)**.
+- **EXIF-Fixed Profile Photo Cropper**: Fixes sideways portrait photos on Galaxy S24 Ultra with pinch-to-zoom, drag-to-pan, Rotate 90° L/R, and brightness adjustment before applying.
+- **Standalone Car / Android Auto Audio & Lost Phone Rescue**: Transient audio focus never replaces your music player; secret salted SHA-256 SMS triggers fresh GPS link replies, force-lock, 2-min siren, temp return wallpaper (with backup/restore), and private audio/video capture.
 
-*(See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the complete v3.0.0 changelog.)*
+*(See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full v4.0.0 changelog.)*
 
 ---
 
 ## Security & Privacy
-- **Network used strictly for user-triggered `Check for update`** (GitHub Releases only — zero background telemetry, zero analytics, zero cloud sync of user data).
+- **Network used strictly for GitHub Releases update checks** (manual or optional 3-day periodic JobScheduler check — zero telemetry, zero analytics, zero cloud sync of user data).
 - **Android Keystore AES-256-GCM** encryption for Profile & Lost Mode details.
 - **Salted SHA-256 constant-time hash** for secret SMS trigger passphrases.
 - **Minimal Device Admin** (`<force-lock />` only — no wipe or password-reset policies).
@@ -55,3 +58,5 @@ A **stunning, frosted-glass Bento automation app** for Android — optimized for
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ```
+
+**Developed by: Purushottam Nayak**

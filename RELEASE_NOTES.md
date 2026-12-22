@@ -1,27 +1,13 @@
-## Major Update — PulseRoutines v3.0.0
+## Route-in v4.0.0 — Major Rebrand, Liquid Glass & Real Device Pickers
 
-A massive design and feature overhaul inspired by modern editorial **frosted-glass Bento** interfaces — built to surpass Samsung Modes & Routines!
+### What's New
+- **Rebrand to Route-in & Minimal Icon**: New app name (`Route-in`) and a minimal geometric rosette icon inspired by Claude / ChatGPT. Seamless in-place update from PulseRoutines v3.0.0 — keeps all your existing routines!
+- **Ultra-Smooth 120Hz Motion & Liquid-Glass Island**: Swipe smoothly between `Home`, `Routines`, and `History` pages with an elastic gliding active pill and a liquid-light shimmer sweeping through the frosted-glass island as you scroll.
+- **Real Device Pickers**: `Bluetooth device` fetches your actual paired devices (with live connected badges), `Wi-Fi network` reads your current SSID, `Mobile data` lists active Dual-SIM cards, `Android Auto` detects live status, and `App opened` lists installed apps.
+- **Full Samsung-Style Conditions & Mixed AND / OR Logic**: Expanded IF triggers (45 conditions covering Modes, Sensors, Time, Place, Connections, Connected Devices, Device, Events, Clock & Routines+) with per-condition `AND` / `OR` joiners (`A AND B OR C`) and a live formula preview.
+- **Futuristic Initial Setup Guide**: 4-step animated onboarding (Welcome, Profile Creation with photo cropper, Permissions Hub, and Theme/Motion Feel). Replayable anytime from Settings.
+- **Top-Right Settings Hub**: Moved Settings to the top-right gear button with Theme (`System` / `Light` / `Dark`), **Font Size**, **Haptics**, **Click Sounds**, **Performance vs Battery Saver** mode, **History of Changes** shortcut, **JSON Backup**, **In-App Updater + 3-Day Auto-Check notification**, and small **`(i)` info buttons** explaining every toggle.
+- **EXIF-Fixed Profile Photo Cropper**: Fixes sideways portrait photos on Galaxy S24 Ultra and adds pinch-to-zoom, drag-to-pan, Rotate 90° L/R, and brightness adjustment before applying.
+- **Developer Card**: Added at the bottom of Settings — `Developed by: Purushottam Nayak`.
 
-### Design & Animations
-- **All-New Frosted-Glass Bento UI**: Warm alabaster Light mode (`#EEEEEC`) with translucent frosted cards, crisp Ink Black (`#121214`) & Coral Terracotta (`#F26649`) accent tiles, oversized tabular hero metrics, and dotted progress ruler.
-- **AMOLED True Black Dark Mode**: Pure `#000000` smoked-glass theme engineered for **Galaxy S24 Ultra** battery savings and contrast.
-- **Floating Pill Navigation + Coral `+` FAB**: Sleek dark pill bottom bar paired with a standalone circular coral `+` create button.
-- **Bouncy Spring Animations Everywhere**: Tactile press-compression + `Spring.DampingRatioMediumBouncy` recoil, haptic ticks, animated hero counters, and smooth fade+scale tab transitions at 120Hz.
-
-### Major New Features
-- **All Hardware Phone Sensors as IF Conditions (`SensorMonitorService`)**:
-  - **Phone Shaken** (accelerometer/gyroscope with **Gentle / Normal / Hard** sensitivity!) — e.g. *Shake → Toggle Flashlight ON/OFF* or *Shake → Open App*.
-  - **Double Wrist Twist** (gyroscope), **Flipped Face Down**, **Proximity Covered**, **Dark Room / Bright Light (lux)**, **Magnetic Dock / Field (µT)**, **Walking / Step Motion**, and **Barometer Pressure Change**.
-  - Battery-smart: listens ONLY to sensors used by currently enabled routines and stops automatically when none are enabled.
-  - **Available Hardware Sensors Inspector** inside **Profile & Settings** listing every real sensor detected on your phone.
-- **3-Way Flashlight Action (`Off | On | Toggle Flip`)**: Shake once to turn flashlight ON, shake again to turn it OFF!
-- **In-App `Check for Update` (GitHub Releases)**: Pulls the latest release straight from GitHub inside the app, displays What's New notes, downloads with a live progress bar, and launches Android's installer via scoped `FileProvider`. *(Network is used ONLY when you tap Check — zero background telemetry.)*
-- **History Logs + One-Tap `Undo`**: Every create, edit, toggle, and delete is recorded with a full snapshot. Tap **`Undo`** right next to any entry to restore deleted routines, revert edits, or flip toggles back instantly.
-- **Local Backup (Export / Import JSON)**: Save and restore all your routines, modes, and theme preference via Android's Storage Access Framework (no extra storage permissions needed).
-- **Editable Profile (Photo, Name, Bio & Contact)**: Tap your avatar in **Home** or **Profile & Settings** to customize your profile photo and details locally (encrypted with Android Keystore AES-256-GCM).
-- **Theme Switcher**: Switch instantly between **`System` | `Light` | `Dark`** inside **Profile & Settings**.
-
-### Security & Privacy
-- Profile, Lost Mode contact details & SMS passphrases stay **encrypted locally** (Android Keystore AES-256-GCM + salted SHA-256 constant-time hash).
-- Zero analytics, zero cloud sync, zero background network calls.
-- Minimal Device Admin requests **`<force-lock />`** only (no wipe/password-reset policies).
+> Note: Keep using the existing `PulseRoutines-debug.apk` download link so in-app updates from v3.0.0 upgrade seamlessly.

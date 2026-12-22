@@ -3,10 +3,12 @@ package com.pulseroutines.app
 import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,13 +18,17 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -31,41 +37,86 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulseroutines.app.domain.model.PerformanceMode
 import com.pulseroutines.app.domain.model.Routine
 import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.ui.components.FloatingGlassNavBar
 import com.pulseroutines.app.ui.components.FrostedBackdrop
+import com.pulseroutines.app.ui.components.LocalMotionConfig
+import com.pulseroutines.app.ui.components.MotionConfig
+import com.pulseroutines.app.ui.components.ProfilePhotoEditorDialog
 import com.pulseroutines.app.ui.components.RoutineEditorSheet
 import com.pulseroutines.app.ui.screens.DashboardScreen
 import com.pulseroutines.app.ui.screens.HistoryScreen
 import com.pulseroutines.app.ui.screens.LostModeScreen
+import com.pulseroutines.app.ui.screens.OnboardingScreen
 import com.pulseroutines.app.ui.screens.RoutinesScreen
 import com.pulseroutines.app.ui.screens.SettingsScreen
 import com.pulseroutines.app.ui.state.MainViewModel
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val openSettingsFromNotif = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent?.getBooleanExtra("open_settings_update", false) == true) {
+            openSettingsFromNotif.value = true
+        }
         setContent {
-            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-            PulseRoutinesTheme(themeMode = themeMode) {
-                PulseRoutinesRoot(viewModel = viewModel)
+            val settings by viewModel.appSettings.collectAsStateWithLifecycle()
+            val baseDensity = LocalDensity.current
+            val motionConfig = remember(settings.hapticsEnabled, settings.clickSoundEnabled, settings.performanceMode) {
+                MotionConfig(
+                    hapticsEnabled = settings.hapticsEnabled,
+                    clickSoundEnabled = settings.clickSoundEnabled,
+                    batterySaver = settings.performanceMode == PerformanceMode.BATTERY_SAVER
+                )
             }
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = baseDensity.fontScale * settings.fontScale
+                ),
+                LocalMotionConfig provides motionConfig
+            ) {
+                PulseRoutinesTheme(themeMode = settings.themeMode) {
+                    RouteInRoot(
+                        viewModel = viewModel,
+                        openSettingsTrigger = openSettingsFromNotif.value,
+                        onConsumeSettingsTrigger = { openSettingsFromNotif.value = false }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_settings_update", false)) {
+            openSettingsFromNotif.value = true
         }
     }
 
@@ -75,10 +126,19 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class OverlayRoute { NONE, SETTINGS, LOST_MODE }
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PulseRoutinesRoot(viewModel: MainViewModel) {
+private fun RouteInRoot(
+    viewModel: MainViewModel,
+    openSettingsTrigger: Boolean,
+    onConsumeSettingsTrigger: () -> Unit
+) {
     val context = LocalContext.current
-    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val allItems by viewModel.routines.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
@@ -88,17 +148,34 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val hardwareSensors by viewModel.hardwareSensors.collectAsStateWithLifecycle()
+    val connectedDevices by viewModel.connectedDevices.collectAsStateWithLifecycle()
+    val pendingAvatar by viewModel.pendingAvatarBitmap.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isDeviceAdminActive.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val checkingUpdate by viewModel.checkingUpdate.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf("home") }
-    var showLostModeScreen by remember { mutableStateOf(false) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    var scrollSignal by remember { mutableFloatStateOf(0f) }
+    var overlay by remember { mutableStateOf(OverlayRoute.NONE) }
+    var forceOnboarding by remember { mutableStateOf(false) }
+
     var showEditor by remember { mutableStateOf(false) }
     var editorDefaultIsMode by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<Routine?>(null) }
+
+    LaunchedEffect(openSettingsTrigger) {
+        if (openSettingsTrigger) {
+            overlay = OverlayRoute.SETTINGS
+            viewModel.checkForUpdates()
+            onConsumeSettingsTrigger()
+        }
+    }
+
+    BackHandler(enabled = overlay != OverlayRoute.NONE) {
+        overlay = OverlayRoute.NONE
+    }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -107,7 +184,7 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) viewModel.updateProfilePhoto(uri)
+        if (uri != null) viewModel.openAvatarEditor(uri)
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -134,6 +211,7 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
             add(Manifest.permission.SEND_SMS)
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            add(Manifest.permission.READ_PHONE_STATE)
             add(Manifest.permission.RECORD_AUDIO)
             add(Manifest.permission.CAMERA)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -149,69 +227,173 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
         permissionsLauncher.launch(perms.toTypedArray())
     }
 
-    FrostedBackdrop {
-        Box(modifier = Modifier.fillMaxSize()) {
+    val launchDeviceAdmin: () -> Unit = {
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(
+                DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                DeviceControlHelper.deviceAdminComponent(context)
+            )
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "Allows Lost Mode routines to lock the screen immediately."
+            )
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    // Check permission statuses for Onboarding checklist
+    val permStatusMap = remember(connectedDevices, isAdmin) {
+        fun isGranted(p: String): Boolean =
+            ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+        mapOf(
+            "Notifications" to (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) isGranted(Manifest.permission.POST_NOTIFICATIONS) else true),
+            "Bluetooth" to connectedDevices.hasBluetoothPerm,
+            "Phone / SIMs" to connectedDevices.hasPhoneStatePerm,
+            "Location" to connectedDevices.hasLocationPerm,
+            "SMS" to isGranted(Manifest.permission.RECEIVE_SMS),
+            "Microphone" to isGranted(Manifest.permission.RECORD_AUDIO),
+            "Camera" to isGranted(Manifest.permission.CAMERA),
+            "Activity / Sensors" to (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isGranted(Manifest.permission.ACTIVITY_RECOGNITION) else true)
+        )
+    }
+
+    // First-launch futuristic onboarding setup guide
+    if (!settings.onboardingCompleted || forceOnboarding) {
+        OnboardingScreen(
+            userProfile = userProfile,
+            settings = settings,
+            isDeviceAdminActive = isAdmin,
+            permissionsGrantedMap = permStatusMap,
+            onPickProfilePhoto = { photoPickerLauncher.launch(arrayOf("image/*")) },
+            onSaveProfile = viewModel::saveUserProfile,
+            onRequestAllPermissions = requestPermissions,
+            onEnableDeviceAdmin = launchDeviceAdmin,
+            onSelectTheme = viewModel::setThemeMode,
+            onSelectPerformanceMode = viewModel::setPerformanceMode,
+            onToggleHaptics = viewModel::setHapticsEnabled,
+            onToggleClickSound = viewModel::setClickSoundEnabled,
+            onComplete = {
+                forceOnboarding = false
+                viewModel.setOnboardingCompleted(true)
+            }
+        )
+    } else {
+        val batterySaver = settings.performanceMode == PerformanceMode.BATTERY_SAVER
+
+        FrostedBackdrop(parallaxFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction) {
             AnimatedContent(
-                targetState = if (showLostModeScreen) "lost" else currentTab,
+                targetState = overlay,
                 transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.98f, animationSpec = tween(220)))
-                        .togetherWith(fadeOut(tween(150)))
+                    if (targetState != OverlayRoute.NONE) {
+                        (slideInHorizontally(tween(if (batterySaver) 120 else 280)) { it / 3 } + fadeIn(tween(180)))
+                            .togetherWith(fadeOut(tween(120)))
+                    } else {
+                        fadeIn(tween(180)).togetherWith(
+                            slideOutHorizontally(tween(if (batterySaver) 100 else 240)) { it / 3 } + fadeOut(tween(140))
+                        )
+                    }
                 },
-                label = "frostedTabs"
-            ) { tab ->
-                when (tab) {
-                    "home" -> DashboardScreen(
-                        profile = userProfile,
-                        routines = allItems,
-                        hardwareSensorCount = hardwareSensors.size,
-                        runLogCount = logs.size,
-                        hasWallpaperBackup = hasBackup,
-                        onOpenProfile = { currentTab = "settings" },
-                        onOpenRoutines = { currentTab = "routines" },
-                        onOpenHistory = { currentTab = "history" },
-                        onOpenLostMode = { showLostModeScreen = true },
-                        onStopAll = viewModel::stopAllAudioAndSiren,
-                        onRestoreWallpaper = viewModel::restoreWallpaper,
-                        onToggleRoutine = viewModel::toggleRoutine,
-                        onRunNow = viewModel::runRoutineNow,
-                        onEditRoutine = { item ->
-                            editorDefaultIsMode = item.isMode
-                            editingItem = item
-                            showEditor = true
+                label = "overlayTransition"
+            ) { route ->
+                when (route) {
+                    OverlayRoute.NONE -> {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            HorizontalPager(
+                                state = pagerState,
+                                beyondViewportPageCount = 1,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                                val pageModifier = if (batterySaver) {
+                                    Modifier.fillMaxSize()
+                                } else {
+                                    Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            alpha = (1f - pageOffset * 0.25f).coerceIn(0.75f, 1f)
+                                            val scale = (1f - pageOffset * 0.03f).coerceIn(0.95f, 1f)
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
+                                }
+
+                                Box(modifier = pageModifier) {
+                                    when (page) {
+                                        0 -> DashboardScreen(
+                                            profile = userProfile,
+                                            routines = allItems,
+                                            hardwareSensorCount = hardwareSensors.size,
+                                            runLogCount = logs.size,
+                                            hasWallpaperBackup = hasBackup,
+                                            onScrollChanged = { scrollSignal = it },
+                                            onOpenSettings = { overlay = OverlayRoute.SETTINGS },
+                                            onOpenRoutines = { scope.launch { pagerState.animateScrollToPage(1) } },
+                                            onOpenHistory = { scope.launch { pagerState.animateScrollToPage(2) } },
+                                            onOpenLostMode = { overlay = OverlayRoute.LOST_MODE },
+                                            onStopAll = viewModel::stopAllAudioAndSiren,
+                                            onRestoreWallpaper = viewModel::restoreWallpaper,
+                                            onToggleRoutine = viewModel::toggleRoutine,
+                                            onRunNow = viewModel::runRoutineNow,
+                                            onEditRoutine = { item ->
+                                                editorDefaultIsMode = item.isMode
+                                                editingItem = item
+                                                showEditor = true
+                                            }
+                                        )
+
+                                        1 -> RoutinesScreen(
+                                            allItems = allItems,
+                                            onScrollChanged = { scrollSignal = it },
+                                            onCreateNew = { isMode ->
+                                                editorDefaultIsMode = isMode
+                                                editingItem = null
+                                                showEditor = true
+                                            },
+                                            onImportTemplate = { template ->
+                                                editorDefaultIsMode = template.isMode
+                                                editingItem = template.copy(id = 0L)
+                                                showEditor = true
+                                            },
+                                            onEdit = { item ->
+                                                editorDefaultIsMode = item.isMode
+                                                editingItem = item
+                                                showEditor = true
+                                            },
+                                            onToggle = viewModel::toggleRoutine,
+                                            onRunNow = viewModel::runRoutineNow,
+                                            onDelete = viewModel::deleteRoutine
+                                        )
+
+                                        else -> HistoryScreen(
+                                            changeHistory = changeHistory,
+                                            executionLogs = logs,
+                                            onScrollChanged = { scrollSignal = it },
+                                            onUndoChange = viewModel::undoChange,
+                                            onClearChanges = viewModel::clearChangeHistory,
+                                            onClearExecutions = viewModel::clearLogs
+                                        )
+                                    }
+                                }
+                            }
+
+                            FloatingGlassNavBar(
+                                currentPage = pagerState.currentPage,
+                                pagerOffsetFraction = pagerState.currentPageOffsetFraction,
+                                scrollSignal = scrollSignal,
+                                onSelectPage = { page ->
+                                    scope.launch { pagerState.animateScrollToPage(page) }
+                                },
+                                onCreateClick = {
+                                    editorDefaultIsMode = false
+                                    editingItem = null
+                                    showEditor = true
+                                },
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
                         }
-                    )
+                    }
 
-                    "routines" -> RoutinesScreen(
-                        allItems = allItems,
-                        onCreateNew = { isMode ->
-                            editorDefaultIsMode = isMode
-                            editingItem = null
-                            showEditor = true
-                        },
-                        onImportTemplate = { template ->
-                            editorDefaultIsMode = template.isMode
-                            editingItem = template.copy(id = 0L)
-                            showEditor = true
-                        },
-                        onEdit = { item ->
-                            editorDefaultIsMode = item.isMode
-                            editingItem = item
-                            showEditor = true
-                        },
-                        onToggle = viewModel::toggleRoutine,
-                        onRunNow = viewModel::runRoutineNow,
-                        onDelete = viewModel::deleteRoutine
-                    )
-
-                    "history" -> HistoryScreen(
-                        changeHistory = changeHistory,
-                        executionLogs = logs,
-                        onUndoChange = viewModel::undoChange,
-                        onClearChanges = viewModel::clearChangeHistory,
-                        onClearExecutions = viewModel::clearLogs
-                    )
-
-                    "lost" -> LostModeScreen(
+                    OverlayRoute.LOST_MODE -> LostModeScreen(
                         profile = lostProfile,
                         hasWallpaperBackup = hasBackup,
                         onSaveProfile = viewModel::saveLostProfile,
@@ -224,59 +406,47 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
                         }
                     )
 
-                    "settings" -> SettingsScreen(
-                        themeMode = themeMode,
+                    OverlayRoute.SETTINGS -> SettingsScreen(
+                        settings = settings,
                         userProfile = userProfile,
                         hardwareSensors = hardwareSensors,
                         recordings = recordings,
                         isDeviceAdminActive = isAdmin,
                         isCheckingUpdate = checkingUpdate,
                         downloadProgress = downloadProgress,
+                        changeHistoryCount = changeHistory.size,
+                        onBack = { overlay = OverlayRoute.NONE },
                         onSelectTheme = viewModel::setThemeMode,
+                        onSelectFontScale = viewModel::setFontScale,
+                        onToggleHaptics = viewModel::setHapticsEnabled,
+                        onToggleClickSound = viewModel::setClickSoundEnabled,
+                        onSelectPerformanceMode = viewModel::setPerformanceMode,
+                        onToggleAutoUpdate = viewModel::setAutoCheckUpdatesEnabled,
                         onPickProfilePhoto = { photoPickerLauncher.launch(arrayOf("image/*")) },
                         onSaveProfile = viewModel::saveUserProfile,
+                        onOpenHistory = {
+                            overlay = OverlayRoute.NONE
+                            scope.launch { pagerState.animateScrollToPage(2) }
+                        },
+                        onReplayOnboarding = {
+                            overlay = OverlayRoute.NONE
+                            forceOnboarding = true
+                        },
                         onCheckUpdate = viewModel::checkForUpdates,
                         onExportBackup = {
-                            exportBackupLauncher.launch("PulseRoutines-backup.json")
+                            exportBackupLauncher.launch("RouteIn-backup.json")
                         },
                         onImportBackup = {
                             importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                         },
-                        onOpenLostMode = { showLostModeScreen = true },
+                        onOpenLostMode = { overlay = OverlayRoute.LOST_MODE },
                         onRequestPermissions = requestPermissions,
-                        onEnableDeviceAdmin = {
-                            val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                                putExtra(
-                                    DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                                    DeviceControlHelper.deviceAdminComponent(context)
-                                )
-                                putExtra(
-                                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                    "Allows Lost Mode routines to lock the screen immediately."
-                                )
-                            }
-                            runCatching { context.startActivity(intent) }
-                        },
+                        onEnableDeviceAdmin = launchDeviceAdmin,
                         onPlayClip = viewModel::playVaultClip,
                         onDeleteClip = viewModel::deleteVaultClip
                     )
                 }
             }
-
-            FloatingGlassNavBar(
-                currentTab = if (showLostModeScreen) "home" else currentTab,
-                onSelectTab = { tab ->
-                    showLostModeScreen = false
-                    currentTab = tab
-                },
-                onCreateClick = {
-                    showLostModeScreen = false
-                    editorDefaultIsMode = false
-                    editingItem = null
-                    showEditor = true
-                },
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
         }
     }
 
@@ -285,6 +455,9 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
             initial = editingItem,
             defaultIsMode = editorDefaultIsMode,
             installedApps = installedApps,
+            connectedDevices = connectedDevices,
+            existingModes = allItems.filter { it.isMode },
+            onRefreshDevices = viewModel::refreshConnectedDevices,
             onDismiss = {
                 showEditor = false
                 editingItem = null
@@ -295,6 +468,15 @@ private fun PulseRoutinesRoot(viewModel: MainViewModel) {
                     editingItem = null
                 }
             }
+        )
+    }
+
+    // EXIF-fixed interactive profile photo cropper/editor
+    pendingAvatar?.let { bmp ->
+        ProfilePhotoEditorDialog(
+            sourceBitmap = bmp,
+            onDismiss = viewModel::dismissAvatarEditor,
+            onApply = viewModel::applyEditedAvatar
         )
     }
 

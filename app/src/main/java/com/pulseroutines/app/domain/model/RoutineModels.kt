@@ -6,51 +6,102 @@ enum class ThemeMode(val displayName: String) {
     DARK("Dark")
 }
 
+enum class PerformanceMode(val displayName: String, val description: String) {
+    PERFORMANCE("Performance", "Full 120Hz glass shimmer, orbs & bouncy springs"),
+    BATTERY_SAVER("Battery Saver", "Reduces animations, shimmer & blur to save power")
+}
+
 enum class MatchMode(val label: String, val description: String) {
     ALL("ALL (AND)", "Trigger only when every IF condition is true"),
     ANY("ANY (OR)", "Trigger when any single IF condition is true")
 }
+
+enum class ConditionJoiner(val label: String) {
+    AND("AND"),
+    OR("OR")
+}
+
+data class AppSettingsPrefs(
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val fontScale: Float = 1.0f,
+    val hapticsEnabled: Boolean = true,
+    val clickSoundEnabled: Boolean = true,
+    val performanceMode: PerformanceMode = PerformanceMode.PERFORMANCE,
+    val autoCheckUpdatesEnabled: Boolean = true,
+    val onboardingCompleted: Boolean = false,
+    val lastUpdateCheckMillis: Long = 0L
+)
 
 enum class ConditionType(
     val displayName: String,
     val subtitle: String,
     val category: String
 ) {
-    // Hardware Sensors (works live via SensorMonitorService!)
-    SHAKE_PHONE("Phone shaken", "Gyro / accelerometer shake gesture (set sensitivity)", "Sensors"),
-    FLIP_FACE_DOWN("Flipped face down", "Phone placed screen-down on a flat surface", "Sensors"),
-    TWIST_GESTURE("Double wrist twist", "Quick gyroscope rotation around phone axis", "Sensors"),
+    // Modes & Manual
+    MODE_ACTIVE("Mode active", "When a specific Mode is turned on", "Modes"),
+    MANUAL("Start manually", "Run whenever you tap the routine", "Everyday"),
+
+    // Hardware Sensors (live via SensorMonitorService)
+    SHAKE_PHONE("Phone shaken", "Gyro / accelerometer shake gesture (sensitivity)", "Sensors"),
+    TWIST_GESTURE("Double wrist twist", "Quick gyroscope rotation around axis", "Sensors"),
+    FLIP_FACE_DOWN("Flipped face down", "Phone placed screen-down on flat surface", "Sensors"),
     PROXIMITY_NEAR("Proximity covered", "Hand wave or pocket covers top sensor", "Sensors"),
-    LIGHT_BELOW("Dark room (light lux)", "Ambient light drops below threshold lux", "Sensors"),
-    LIGHT_ABOVE("Bright light (lux)", "Sunlight / bright room above threshold lux", "Sensors"),
+    LIGHT_BELOW("Dark room (lux)", "Ambient light drops below threshold lux", "Sensors"),
+    LIGHT_ABOVE("Bright light (lux)", "Sunlight / bright room above lux", "Sensors"),
     MAGNET_DETECTED("Magnetic dock / field", "Strong magnetic field near magnetometer", "Sensors"),
     STEP_MOTION("Walking / step motion", "Step detector senses movement", "Sensors"),
-    PRESSURE_CHANGE("Altitude / barometer", "Air pressure drops or rises (S24 Ultra barometer)", "Sensors"),
+    PRESSURE_CHANGE("Barometer pressure", "Air pressure shifts (S24 Ultra barometer)", "Sensors"),
 
-    // Connections
-    ANDROID_AUTO_CONNECTED("Android Auto", "Connected to car display", "Connections"),
-    BLUETOOTH_CONNECTED("Bluetooth device", "Specific car stereo or headset connects", "Connections"),
-    WIFI_CONNECTED("Wi-Fi connected", "Connected to Wi-Fi (optional network name)", "Connections"),
-    HEADPHONES_CONNECTED("Wired headphones", "Headset plugged into device", "Connections"),
+    // Time & Place
+    SPECIFIC_TIME("Specific time", "At an exact hour and minute", "Time"),
+    TIME_PERIOD("Time period", "Start–end range (supports overnight)", "Time"),
+    PLACE("Place (geofence)", "Arriving within radius of GPS coordinates", "Place"),
 
-    // Time & Schedule
-    TIME_PERIOD("Time period", "Active during start–end time (supports overnight)", "Time"),
+    // Connections (with real device fetching!)
+    WIFI_NETWORK("Wi-Fi network", "Connected to a specific Wi-Fi SSID", "Connections"),
+    WIFI_STRENGTH("Wi-Fi strength", "Signal bars above/below threshold", "Connections"),
+    WIFI_STATE("Wi-Fi on / off", "When Wi-Fi radio is enabled or disabled", "Connections"),
+    BLUETOOTH_DEVICE("Bluetooth device", "Pick from real paired Bluetooth devices", "Connections"),
+    NFC_TAGGED("NFC tag", "When an NFC tag is scanned", "Connections"),
+    FLIGHT_MODE("Flight mode", "When Airplane mode is turned on or off", "Connections"),
+    MOBILE_DATA("Mobile data", "Cellular data state / SIM selection", "Connections"),
+    MOBILE_HOTSPOT("Mobile Hotspot", "When phone hotspot is active", "Connections"),
 
-    // Battery & Power
-    CHARGING_CONNECTED("Charging", "Device is plugged in / charging", "Battery"),
-    BATTERY_BELOW("Battery below %", "Battery level drops below threshold", "Battery"),
-    BATTERY_ABOVE("Battery above %", "Battery level rises above threshold", "Battery"),
-    BATTERY_LOW("Battery low alert", "System triggers low-battery broadcast", "Battery"),
+    // Connected devices (from Samsung screenshot!)
+    ANDROID_AUTO_CONNECTED("Android Auto", "Connected to car display / projection", "Connected"),
+    SAMSUNG_DEX("Samsung DeX / Desktop", "External desktop / DeX display active", "Connected"),
+    SMART_VIEW("Smart View / Cast", "Screen casting / wireless display active", "Connected"),
+    LINK_TO_WINDOWS("Link to Windows", "Phone companion PC link state", "Connected"),
+    MULTI_CONTROL("Multi control", "Cross-device keyboard/mouse link", "Connected"),
 
-    // Device & Sound
+    // Device (from Samsung screenshot!)
+    HEADPHONES_CONNECTED("Wired headphones", "Headset or USB-C audio plugged in", "Device"),
+    CHARGING_CONNECTED("Charging status", "USB, AC, or wireless charger connected", "Device"),
+    BATTERY_BELOW("Battery below %", "Battery level drops below threshold", "Device"),
+    BATTERY_ABOVE("Battery above %", "Battery level rises above threshold", "Device"),
+    BATTERY_LOW("Battery low alert", "System triggers low-battery alert", "Device"),
+    POWER_SAVING("Power saving mode", "When Android Battery Saver is active", "Device"),
     RINGER_MODE("Sound mode", "Normal, Vibrate, or Silent ringer", "Device"),
-    SCREEN_STATE("Screen state", "When screen is locked or unlocked", "Device"),
+    DARK_MODE("Dark mode", "When system dark theme is active", "Device"),
 
-    // Security & Messages
-    SMS_KEYWORD("Secret SMS received", "Hashed passphrase from trusted sender", "Security"),
+    // Events (from Samsung screenshot!)
+    APP_OPENED("App opened", "Pick an installed app (needs Usage Access)", "Events"),
+    GAME_PLAYED("Game is being played", "When a game launches in foreground", "Events"),
+    SMS_KEYWORD("Message received", "Secret hashed passphrase + sender allowlist", "Events"),
+    NOTIFICATION_RECEIVED("Notification received", "Matches app or notification keyword", "Events"),
+    MEDIA_PLAYING("Media is being played", "When music or video audio is playing", "Events"),
+    SCREEN_STATE("Screen lock / unlock", "When screen is locked or unlocked", "Events"),
+    INCOMING_CALL("Incoming call", "When phone is ringing", "Events"),
+    DURING_CALL("During call", "While an active call is connected", "Events"),
+    CALL_ENDED("Call ended", "Right after a call finishes", "Events"),
 
-    // Manual
-    MANUAL("Start manually", "Run whenever you tap the routine", "Everyday")
+    // Clock (from Samsung screenshot!)
+    ALARM_RINGING("Alarm ringing", "When a clock alarm starts ringing", "Clock"),
+    ALARM_DISMISSED("Alarm dismissed", "When an alarm is dismissed", "Clock"),
+
+    // Routines+ (from Samsung screenshot!)
+    S_PEN_ACTION("S Pen action", "S24 Ultra stylus / air action", "Routines+"),
+    BUTTON_ACTION("Side button action", "Quick double-press or shortcut trigger", "Routines+")
 }
 
 data class RoutineCondition(
@@ -64,7 +115,9 @@ data class RoutineCondition(
     val secretSalt: String = "",
     val secretHash: String = "",
     val trustedSenders: Set<String> = emptySet(),
-    val label: String = ""
+    val label: String = "",
+    /** Boolean operator connecting THIS condition to the PREVIOUS one (ignored for index 0). */
+    val joinWithPrev: ConditionJoiner = ConditionJoiner.AND
 )
 
 enum class ActionType(
@@ -156,7 +209,6 @@ enum class ActionType(
 data class RoutineAction(
     val type: ActionType,
     val durationSeconds: Int = 2,
-    /** For TOGGLE_FLASHLIGHT: 0=OFF, 1=ON, 2=TOGGLE(flip!) */
     val intValue: Int = 100,
     val textValue: String = "",
     val uriString: String = "",
@@ -212,4 +264,29 @@ data class HardwareSensorInfo(
     val vendor: String,
     val powerMa: Float,
     val maxRange: Float
+)
+
+data class BluetoothDeviceRef(
+    val name: String,
+    val address: String,
+    val isConnected: Boolean = false
+)
+
+data class SimCardRef(
+    val slotIndex: Int,
+    val carrierName: String,
+    val displayName: String,
+    val subscriptionId: Int
+)
+
+data class ConnectedDevicesState(
+    val bluetoothDevices: List<BluetoothDeviceRef> = emptyList(),
+    val simCards: List<SimCardRef> = emptyList(),
+    val currentWifiSsid: String = "",
+    val isWifiOn: Boolean = false,
+    val isAndroidAutoInstalled: Boolean = false,
+    val isAndroidAutoActive: Boolean = false,
+    val hasBluetoothPerm: Boolean = false,
+    val hasPhoneStatePerm: Boolean = false,
+    val hasLocationPerm: Boolean = false
 )

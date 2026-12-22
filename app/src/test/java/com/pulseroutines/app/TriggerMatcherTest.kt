@@ -1,6 +1,7 @@
 package com.pulseroutines.app
 
 import com.pulseroutines.app.domain.model.ActionType
+import com.pulseroutines.app.domain.model.ConditionJoiner
 import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
@@ -9,6 +10,7 @@ import com.pulseroutines.app.domain.model.RoutineCondition
 import com.pulseroutines.app.engine.DeviceSnapshot
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.security.CryptoVault
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,19 +62,45 @@ class TriggerMatcherTest {
             isEnabled = true,
             conditions = listOf(
                 RoutineCondition(ConditionType.ANDROID_AUTO_CONNECTED),
-                RoutineCondition(ConditionType.BLUETOOTH_CONNECTED, textParam = "hyundai")
+                RoutineCondition(ConditionType.BLUETOOTH_DEVICE, textParam = "hyundai")
             ),
             actions = listOf(RoutineAction(ActionType.PLAY_AUDIO_STANDALONE))
         )
 
         val btSnap = DeviceSnapshot(
-            eventType = ConditionType.BLUETOOTH_CONNECTED,
+            eventType = ConditionType.BLUETOOTH_DEVICE,
             bluetoothDeviceName = "Hyundai Creta Audio"
         )
         assertTrue(TriggerMatcher.shouldTrigger(routine, btSnap))
 
         val wrongBt = btSnap.copy(bluetoothDeviceName = "Earbuds")
         assertFalse(TriggerMatcher.shouldTrigger(routine, wrongBt))
+    }
+
+    @Test
+    fun mixedBooleanChain_andBindsTighterThanOr() {
+        // (ANDROID_AUTO AND BATTERY_ABOVE 50) OR CHARGING_CONNECTED
+        val conditions = listOf(
+            RoutineCondition(ConditionType.ANDROID_AUTO_CONNECTED),
+            RoutineCondition(ConditionType.BATTERY_ABOVE, intParam = 50, joinWithPrev = ConditionJoiner.AND),
+            RoutineCondition(ConditionType.CHARGING_CONNECTED, joinWithPrev = ConditionJoiner.OR)
+        )
+        val routine = Routine(
+            name = "Mixed Logic",
+            isEnabled = true,
+            conditions = conditions,
+            actions = listOf(RoutineAction(ActionType.VIBRATE))
+        )
+
+        // Charging alone satisfies the OR branch
+        assertTrue(TriggerMatcher.shouldTrigger(routine, DeviceSnapshot(ConditionType.CHARGING_CONNECTED, isCharging = true, batteryPercent = 20)))
+        // Android Auto + battery 80 satisfies the AND branch
+        assertTrue(TriggerMatcher.shouldTrigger(routine, DeviceSnapshot(ConditionType.ANDROID_AUTO_CONNECTED, isAndroidAutoConnected = true, batteryPercent = 80)))
+        // Android Auto + battery 20 + not charging fails both branches
+        assertFalse(TriggerMatcher.shouldTrigger(routine, DeviceSnapshot(ConditionType.ANDROID_AUTO_CONNECTED, isAndroidAutoConnected = true, batteryPercent = 20, isCharging = false)))
+
+        val formula = TriggerMatcher.formatBooleanFormula(conditions)
+        assertEquals("Android Auto AND Battery above % OR Charging status", formula)
     }
 
     @Test
@@ -109,7 +137,7 @@ class TriggerMatcherTest {
             ringerMode = 0
         )
         assertTrue(TriggerMatcher.shouldTrigger(routine, valid))
-        assertFalse(TriggerMatcher.shouldTrigger(valid.let { routine }, valid.copy(ringerMode = 2)))
+        assertFalse(TriggerMatcher.shouldTrigger(routine, valid.copy(ringerMode = 2)))
         assertFalse(TriggerMatcher.shouldTrigger(routine, valid.copy(smsSender = "9999900000")))
     }
 

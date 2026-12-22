@@ -42,7 +42,7 @@ class CarBluetoothReceiver : BroadcastReceiver() {
                         val addr = device?.address.orEmpty()
                         DeviceControlHelper.buildCurrentSnapshot(
                             app,
-                            ConditionType.BLUETOOTH_CONNECTED,
+                            ConditionType.BLUETOOTH_DEVICE,
                             bluetoothName = name,
                             bluetoothAddress = addr
                         ) to "Bluetooth: ${name.ifBlank { addr.ifBlank { "Device" } }}"

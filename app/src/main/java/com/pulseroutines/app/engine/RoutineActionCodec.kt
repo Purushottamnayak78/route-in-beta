@@ -1,14 +1,15 @@
 package com.pulseroutines.app.engine
 
 import com.pulseroutines.app.domain.model.ActionType
+import com.pulseroutines.app.domain.model.ConditionJoiner
 import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.domain.model.RoutineAction
 import com.pulseroutines.app.domain.model.RoutineCondition
 import java.util.Base64
 
 /**
- * Pure Kotlin Base64-safe codecs serializing ordered Multi-IF conditions and
- * Multi-THEN actions for local Room storage with zero delimiter collisions.
+ * Backward-compatible Base64-safe codec for Multi-IF conditions (with per-condition AND/OR joiners)
+ * and Multi-THEN actions. Automatically migrates legacy v3 enum names on decode.
  */
 object RoutineActionCodec {
 
@@ -59,7 +60,8 @@ object RoutineActionCodec {
                 cond.secretSalt,
                 cond.secretHash,
                 b64(cond.trustedSenders.joinToString(",")),
-                b64(cond.label)
+                b64(cond.label),
+                cond.joinWithPrev.name
             ).joinToString(FIELD_SEP)
         }
 
@@ -68,7 +70,7 @@ object RoutineActionCodec {
         return raw.split(ITEM_SEP).mapNotNull { chunk ->
             val parts = chunk.split(FIELD_SEP)
             if (parts.size < 11) return@mapNotNull null
-            val type = runCatching { ConditionType.valueOf(parts[0]) }.getOrNull() ?: return@mapNotNull null
+            val type = resolveConditionTypeCompat(parts[0]) ?: return@mapNotNull null
             val days = parts[5]
                 .split(",")
                 .mapNotNull { it.toIntOrNull() }
@@ -80,6 +82,11 @@ object RoutineActionCodec {
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .toSet()
+            val joiner = if (parts.size >= 12) {
+                runCatching { ConditionJoiner.valueOf(parts[11]) }.getOrDefault(ConditionJoiner.AND)
+            } else {
+                ConditionJoiner.AND
+            }
             RoutineCondition(
                 type = type,
                 textParam = unb64(parts[1]),
@@ -91,8 +98,17 @@ object RoutineActionCodec {
                 secretSalt = parts[7],
                 secretHash = parts[8],
                 trustedSenders = senders,
-                label = unb64(parts[10])
+                label = unb64(parts[10]),
+                joinWithPrev = joiner
             )
+        }
+    }
+
+    private fun resolveConditionTypeCompat(name: String): ConditionType? {
+        return when (name) {
+            "BLUETOOTH_CONNECTED" -> ConditionType.BLUETOOTH_DEVICE
+            "WIFI_CONNECTED" -> ConditionType.WIFI_NETWORK
+            else -> runCatching { ConditionType.valueOf(name) }.getOrNull()
         }
     }
 

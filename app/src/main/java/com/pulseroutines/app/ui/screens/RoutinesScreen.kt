@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,8 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pulseroutines.app.data.repository.OptionalTemplates
 import com.pulseroutines.app.domain.model.ConditionType
-import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
+import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.ui.components.FrostedGlassCard
 import com.pulseroutines.app.ui.components.bouncyClick
 import com.pulseroutines.app.ui.theme.LocalGlassPalette
@@ -58,6 +61,7 @@ import com.pulseroutines.app.ui.theme.LocalGlassPalette
 @Composable
 fun RoutinesScreen(
     allItems: List<Routine>,
+    onScrollChanged: (Float) -> Unit = {},
     onCreateNew: (isMode: Boolean) -> Unit,
     onImportTemplate: (Routine) -> Unit,
     onEdit: (Routine) -> Unit,
@@ -67,14 +71,21 @@ fun RoutinesScreen(
 ) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
     var showModes by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
+
+    val scrollPx by remember {
+        derivedStateOf { listState.firstVisibleItemIndex * 240f + listState.firstVisibleItemScrollOffset }
+    }
+    LaunchedEffect(scrollPx) { onScrollChanged(scrollPx) }
 
     val displayed = remember(allItems, showModes) {
         allItems.filter { it.isMode == showModes }
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
@@ -221,8 +232,7 @@ fun RoutinesScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            val joiner = if (item.conditionMatchMode == MatchMode.ALL) " & " else " or "
-                            val ifLine = item.conditions.joinToString(joiner) { it.type.displayName }.ifBlank { "No conditions" }
+                            val ifLine = TriggerMatcher.formatBooleanFormula(item.conditions, item.conditionMatchMode).ifBlank { "No conditions" }
                             Text(
                                 text = "If $ifLine",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -242,7 +252,7 @@ fun RoutinesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${item.conditions.size} IF (${item.conditionMatchMode.label}) • ${item.actions.size} THEN",
+                            text = "${item.conditions.size} IF • ${item.actions.size} THEN",
                             style = MaterialTheme.typography.labelSmall,
                             color = glass.coralBg
                         )

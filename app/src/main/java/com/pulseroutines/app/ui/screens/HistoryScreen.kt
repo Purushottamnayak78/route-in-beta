@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -26,6 +27,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,15 +56,23 @@ import java.util.Locale
 fun HistoryScreen(
     changeHistory: List<ChangeHistoryEntity>,
     executionLogs: List<ExecutionLogEntity>,
+    onScrollChanged: (Float) -> Unit = {},
     onUndoChange: (ChangeHistoryEntity) -> Unit,
     onClearChanges: () -> Unit,
     onClearExecutions: () -> Unit
 ) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
     var showExecutions by remember { mutableStateOf(false) }
 
+    val scrollPx by remember {
+        derivedStateOf { listState.firstVisibleItemIndex * 240f + listState.firstVisibleItemScrollOffset }
+    }
+    LaunchedEffect(scrollPx) { onScrollChanged(scrollPx) }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),

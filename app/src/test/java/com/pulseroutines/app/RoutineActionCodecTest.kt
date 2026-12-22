@@ -1,6 +1,7 @@
 package com.pulseroutines.app
 
 import com.pulseroutines.app.domain.model.ActionType
+import com.pulseroutines.app.domain.model.ConditionJoiner
 import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.domain.model.RoutineAction
 import com.pulseroutines.app.domain.model.RoutineCondition
@@ -29,7 +30,7 @@ class RoutineActionCodecTest {
     }
 
     @Test
-    fun encodeDecodeConditions_roundTripsMultiIfParameters() {
+    fun encodeDecodeConditions_roundTripsMultiIfParametersAndJoiners() {
         val original = listOf(
             RoutineCondition(
                 type = ConditionType.TIME_PERIOD,
@@ -39,18 +40,46 @@ class RoutineActionCodecTest {
                 label = "Weeknights"
             ),
             RoutineCondition(
-                type = ConditionType.BLUETOOTH_CONNECTED,
+                type = ConditionType.BLUETOOTH_DEVICE,
                 textParam = "Hyundai;Creta|BT",
-                label = "Car BT"
+                label = "Car BT",
+                joinWithPrev = ConditionJoiner.OR
             ),
             RoutineCondition(
                 type = ConditionType.SMS_KEYWORD,
                 secretSalt = "SALT123==",
                 secretHash = "HASH456==",
                 trustedSenders = setOf("+919876543210", "+919811122233"),
-                label = "Secret SMS"
+                label = "Secret SMS",
+                joinWithPrev = ConditionJoiner.AND
             )
         )
         assertEquals(original, RoutineActionCodec.decodeConditions(RoutineActionCodec.encodeConditions(original)))
+    }
+
+    @Test
+    fun decodeConditions_migratesLegacyV3ConditionNames() {
+        val current = listOf(
+            RoutineCondition(type = ConditionType.BLUETOOTH_DEVICE, textParam = "Car", label = "Car"),
+            RoutineCondition(type = ConditionType.WIFI_NETWORK, textParam = "Home", label = "Home")
+        )
+        val legacyEncoded = RoutineActionCodec.encodeConditions(current)
+            .split(";")
+            .joinToString(";") { row ->
+                row.split("|")
+                    .take(11)
+                    .mapIndexed { idx, field ->
+                        when {
+                            idx == 0 && field == "BLUETOOTH_DEVICE" -> "BLUETOOTH_CONNECTED"
+                            idx == 0 && field == "WIFI_NETWORK" -> "WIFI_CONNECTED"
+                            else -> field
+                        }
+                    }
+                    .joinToString("|")
+            }
+        val decoded = RoutineActionCodec.decodeConditions(legacyEncoded)
+        assertEquals(2, decoded.size)
+        assertEquals(ConditionType.BLUETOOTH_DEVICE, decoded[0].type)
+        assertEquals(ConditionType.WIFI_NETWORK, decoded[1].type)
     }
 }
