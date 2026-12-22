@@ -47,12 +47,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "PulseRoutines $TAG (Android APK)" --notes-file /tmp/release_notes.md
-            gh release upload "$TAG" repo_apk/PulseRoutines-debug.apk --clobber
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "$REPO" --title "PulseRoutines $TAG (Android APK)" --notes-file /tmp/release_notes.md
+            gh release upload "$TAG" repo_apk/PulseRoutines-debug.apk -R "$REPO" --clobber
           else
             gh release create "$TAG" repo_apk/PulseRoutines-debug.apk \
+              -R "$REPO" \
               --title "PulseRoutines $TAG (Android APK)" \
               --notes-file /tmp/release_notes.md \
               --latest
