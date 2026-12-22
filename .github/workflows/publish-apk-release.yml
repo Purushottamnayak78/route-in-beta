@@ -40,7 +40,7 @@ jobs:
             fi
             echo "---"
             echo "- **SHA-256**: \`${SHA}\`"
-            echo "- **Standalone & Offline**: Zero \`INTERNET\` permission. Works completely on-device with no server or GitHub dependency after installing."
+            echo "- **Privacy**: Network access is used strictly for GitHub Releases update checks (manual or optional 3-day periodic check). Zero telemetry, zero analytics, zero cloud sync of user data."
           } > /tmp/release_notes.md
 
       - name: Create or update GitHub Release with APK
@@ -50,12 +50,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-            gh release edit "$TAG" -R "$REPO" --title "PulseRoutines $TAG (Android APK)" --notes-file /tmp/release_notes.md
+            gh release edit "$TAG" -R "$REPO" --title "Route-in $TAG (Android APK)" --notes-file /tmp/release_notes.md
             gh release upload "$TAG" repo_apk/PulseRoutines-debug.apk -R "$REPO" --clobber
           else
             gh release create "$TAG" repo_apk/PulseRoutines-debug.apk \
               -R "$REPO" \
-              --title "PulseRoutines $TAG (Android APK)" \
+              --title "Route-in $TAG (Android APK)" \
               --notes-file /tmp/release_notes.md \
               --latest
           fi
