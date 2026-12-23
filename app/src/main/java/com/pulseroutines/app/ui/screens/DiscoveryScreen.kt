@@ -73,7 +73,7 @@ fun DiscoveryScreen(
     var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=Routines, 2=Focus-in
 
     LaunchedEffect(Unit) {
-        if (catalog == null && !isLoading) onRefresh()
+        if (!isLoading) onRefresh()
     }
 
     Column(

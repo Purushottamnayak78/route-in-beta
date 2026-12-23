@@ -187,16 +187,29 @@ object GitHubUpdater {
         }
     }
 
+    private fun isTrustedDownloadUrl(rawUrl: String): Boolean {
+        val parsed = runCatching { URL(rawUrl) }.getOrNull() ?: return false
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return false
+        val host = parsed.host.lowercase()
+        return host == "github.com" ||
+            host == "objects.githubusercontent.com" ||
+            host.endsWith(".githubusercontent.com")
+    }
+
     private suspend fun downloadApkToCache(
         context: Context,
         info: ReleaseUpdateInfo,
         onState: (UpdateDownloadState) -> Unit
     ): File {
+        if (!isTrustedDownloadUrl(info.apkUrl)) {
+            error("Blocked untrusted update source URL.")
+        }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val safeName = info.latestTag.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val apkFile = File(updatesDir, "RouteIn-$safeName.apk")
         if (apkFile.exists()) apkFile.delete()
 
+        val maxBytes = 150L * 1024L * 1024L
         val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
             connectTimeout = 15_000
@@ -206,7 +219,11 @@ object GitHubUpdater {
         try {
             val code = conn.responseCode
             if (code !in 200..299) error("Download returned HTTP $code")
+            if (!isTrustedDownloadUrl(conn.url.toString())) {
+                error("Redirected to untrusted update host.")
+            }
             val total = (conn.contentLengthLong.takeIf { it > 0L } ?: info.apkSizeBytes).coerceAtLeast(1L)
+            if (total > maxBytes) error("Update package exceeds safety size limit.")
             var downloaded = 0L
             var lastEmit = 0L
             onState(UpdateDownloadState(info.latestTag, 0f, 0L, total))
@@ -217,8 +234,9 @@ object GitHubUpdater {
                         currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
                         if (read <= 0) break
-                        output.write(buffer, 0, read)
                         downloaded += read
+                        if (downloaded > maxBytes) error("Download exceeded safety size limit.")
+                        output.write(buffer, 0, read)
                         val now = System.currentTimeMillis()
                         if (now - lastEmit >= 75L || downloaded >= total) {
                             lastEmit = now
@@ -233,6 +251,13 @@ object GitHubUpdater {
                         }
                     }
                 }
+            }
+            // Basic APK (ZIP) integrity magic-byte check: PK\x03\x04
+            val header = ByteArray(4)
+            val headerRead = FileInputStream(apkFile).use { it.read(header) }
+            if (headerRead < 4 || header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) {
+                apkFile.delete()
+                error("Downloaded file is not a valid APK archive.")
             }
         } finally {
             conn.disconnect()

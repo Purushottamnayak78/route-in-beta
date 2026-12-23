@@ -22,7 +22,8 @@ object StandaloneAudioPlayer {
     suspend fun playAndWait(
         context: Context,
         uriString: String,
-        duckMusicPlayer: Boolean = true
+        duckMusicPlayer: Boolean = true,
+        maxDurationSeconds: Int = 0
     ): Boolean = suspendCancellableCoroutine { continuation ->
         stop()
 
@@ -51,10 +52,14 @@ object StandaloneAudioPlayer {
 
         audioManager.requestAudioFocus(focusRequest)
 
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var stopRunnable: Runnable? = null
         var cleanedUp = false
         fun cleanup() {
             if (cleanedUp) return
             cleanedUp = true
+            stopRunnable?.let { handler.removeCallbacks(it) }
+            stopRunnable = null
             runCatching {
                 activePlayer?.stop()
                 activePlayer?.release()
@@ -67,7 +72,17 @@ object StandaloneAudioPlayer {
             val player = MediaPlayer().apply {
                 setAudioAttributes(attrs)
                 setDataSource(context, uri)
-                setOnPreparedListener { it.start() }
+                setOnPreparedListener {
+                    it.start()
+                    if (maxDurationSeconds > 0) {
+                        val task = Runnable {
+                            cleanup()
+                            if (continuation.isActive) continuation.resume(true)
+                        }
+                        stopRunnable = task
+                        handler.postDelayed(task, maxDurationSeconds.coerceIn(1, 3600) * 1000L)
+                    }
+                }
                 setOnCompletionListener {
                     cleanup()
                     if (continuation.isActive) continuation.resume(true)

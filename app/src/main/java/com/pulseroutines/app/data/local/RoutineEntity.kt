@@ -22,21 +22,26 @@ data class RoutineEntity(
     val lastTriggeredMillis: Long,
     val createdAtMillis: Long
 ) {
-    fun toDomain(): Routine = Routine(
-        id = id,
-        name = name,
-        description = description,
-        isMode = isMode,
-        iconKey = iconKey,
-        isEnabled = isEnabled,
-        conditionMatchMode = runCatching { MatchMode.valueOf(conditionMatchMode) }
-            .getOrDefault(MatchMode.ALL),
-        conditions = RoutineActionCodec.decodeConditions(conditionsSerialized),
-        actions = RoutineActionCodec.decode(actionsSerialized),
-        cooldownSeconds = cooldownSeconds,
-        lastTriggeredMillis = lastTriggeredMillis,
-        createdAtMillis = createdAtMillis
-    )
+    fun toDomain(): Routine {
+        val decoded = RoutineActionCodec.decodeWithMeta(actionsSerialized)
+        return Routine(
+            id = id,
+            name = name,
+            description = description,
+            isMode = isMode,
+            iconKey = iconKey,
+            isEnabled = isEnabled,
+            conditionMatchMode = runCatching { MatchMode.valueOf(conditionMatchMode) }
+                .getOrDefault(MatchMode.ALL),
+            conditions = RoutineActionCodec.decodeConditions(conditionsSerialized),
+            actions = decoded.actions,
+            cooldownSeconds = cooldownSeconds,
+            lastTriggeredMillis = lastTriggeredMillis,
+            createdAtMillis = createdAtMillis,
+            endBehavior = decoded.endBehavior,
+            followUpAction = decoded.followUpAction
+        )
+    }
 
     companion object {
         fun fromDomain(routine: Routine): RoutineEntity = RoutineEntity(
@@ -48,7 +53,11 @@ data class RoutineEntity(
             isEnabled = routine.isEnabled,
             conditionMatchMode = routine.conditionMatchMode.name,
             conditionsSerialized = RoutineActionCodec.encodeConditions(routine.conditions),
-            actionsSerialized = RoutineActionCodec.encode(routine.actions),
+            actionsSerialized = RoutineActionCodec.encode(
+                actions = routine.actions,
+                endBehavior = routine.endBehavior,
+                followUpAction = routine.followUpAction
+            ),
             cooldownSeconds = routine.cooldownSeconds,
             lastTriggeredMillis = routine.lastTriggeredMillis,
             createdAtMillis = routine.createdAtMillis

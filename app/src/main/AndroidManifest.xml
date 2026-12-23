@@ -30,6 +30,7 @@
     <!-- SMS keyword trigger & emergency location reply -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <!-- Live location reply action -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

@@ -79,10 +79,6 @@ class PulseRoutinesApp : Application() {
             if (focusRepository.hasAnyActiveStrictLock()) {
                 FocusMonitorService.start(this@PulseRoutinesApp)
             }
-            // Silently refresh Discovery templates in background so published changes reflect immediately
-            runCatching {
-                com.pulseroutines.app.engine.DiscoveryCatalogRepository.fetchLiveOrFallback(this@PulseRoutinesApp)
-            }
         }
     }
 

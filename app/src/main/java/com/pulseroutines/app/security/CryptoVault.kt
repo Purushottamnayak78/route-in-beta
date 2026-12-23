@@ -80,6 +80,49 @@ object CryptoVault {
         return false
     }
 
+    /**
+     * Parses a comma- or newline-separated keyword list into trimmed non-empty tokens.
+     */
+    fun parseKeywords(raw: String): List<String> =
+        raw.split(',', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    /**
+     * Matches when ANY keyword in a comma/newline-separated list is present in text.
+     * Blank keyword list matches everything (used for "any notification / any message").
+     */
+    fun textMatchesAnyKeyword(
+        text: String,
+        keywordsRaw: String,
+        caseSensitive: Boolean = false
+    ): Boolean {
+        val keywords = parseKeywords(keywordsRaw)
+        if (keywords.isEmpty()) return true
+        if (text.isBlank()) return false
+        return keywords.any { kw -> text.contains(kw, ignoreCase = !caseSensitive) }
+    }
+
+    /**
+     * Evaluates an SMS trigger supporting:
+     * 1. Multi-keyword plain list (`plainKeywordsRaw`, comma-separated) with configurable `caseSensitive`.
+     * 2. Legacy single hashed secret passphrase (`storedSaltBase64` + `storedHashBase64`).
+     */
+    fun smsMatchesTrigger(
+        smsBody: String,
+        storedSaltBase64: String,
+        storedHashBase64: String,
+        plainKeywordsRaw: String,
+        caseSensitive: Boolean
+    ): Boolean {
+        if (smsBody.isBlank()) return false
+        val keywords = parseKeywords(plainKeywordsRaw)
+        if (keywords.isNotEmpty()) {
+            return keywords.any { kw -> smsBody.contains(kw, ignoreCase = !caseSensitive) }
+        }
+        return smsContainsSecret(smsBody, storedSaltBase64, storedHashBase64)
+    }
+
     fun normalizePhoneDigits(raw: String): String =
         raw.filter { it.isDigit() }
 

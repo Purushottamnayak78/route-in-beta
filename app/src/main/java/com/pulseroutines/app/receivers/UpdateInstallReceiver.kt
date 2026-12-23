@@ -53,19 +53,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
-                val open = PendingIntent.getActivity(
-                    context, 9309, Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val notif = NotificationCompat.Builder(context, PulseRoutinesApp.ALERT_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_pulse_notification)
-                    .setContentTitle("Route-in updated to $tag")
-                    .setContentText("Installed automatically in the background.")
-                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                    .setAutoCancel(true)
-                    .setContentIntent(open)
-                    .build()
-                nm.notify(NOTIF_ID, notif)
+                // Silent auto-update: do not show an "updated" notification.
+                nm.cancel(NOTIF_ID)
             }
 
             else -> {

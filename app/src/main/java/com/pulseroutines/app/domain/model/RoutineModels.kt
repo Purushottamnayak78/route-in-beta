@@ -59,6 +59,12 @@ enum class ConditionJoiner(val label: String) {
     OR("OR")
 }
 
+enum class EndBehavior(val displayName: String, val description: String) {
+    KEEP_CHANGES("Keep changes", "Leave volume, brightness, ringer & wallpaper as set"),
+    RESTORE_PREVIOUS("Revert earlier state", "Restore previous ringer, volumes, brightness & wallpaper"),
+    RUN_FOLLOWUP("Run follow-up action", "Run one extra action right after this routine finishes")
+}
+
 data class AppSettingsPrefs(
     val themeMode: ThemeMode = ThemeMode.BLACK,
     val fontScale: Float = 1.0f,
@@ -161,7 +167,9 @@ data class RoutineCondition(
     val trustedSenders: Set<String> = emptySet(),
     val label: String = "",
     /** Boolean operator connecting THIS condition to the PREVIOUS one (ignored for index 0). */
-    val joinWithPrev: ConditionJoiner = ConditionJoiner.AND
+    val joinWithPrev: ConditionJoiner = ConditionJoiner.AND,
+    /** Whether keyword matching is case-sensitive (for SMS & Notification triggers). */
+    val caseSensitive: Boolean = false
 )
 
 enum class ActionType(
@@ -289,7 +297,9 @@ data class Routine(
     val actions: List<RoutineAction> = emptyList(),
     val cooldownSeconds: Int = 30,
     val lastTriggeredMillis: Long = 0L,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val endBehavior: EndBehavior = EndBehavior.KEEP_CHANGES,
+    val followUpAction: RoutineAction? = null
 )
 
 data class UserProfile(

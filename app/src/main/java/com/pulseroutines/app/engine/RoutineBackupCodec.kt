@@ -69,26 +69,31 @@ object RoutineBackupCodec {
         put("isEnabled", r.isEnabled)
         put("conditionMatchMode", r.conditionMatchMode.name)
         put("conditionsEncoded", RoutineActionCodec.encodeConditions(r.conditions))
-        put("actionsEncoded", RoutineActionCodec.encode(r.actions))
+        put("actionsEncoded", RoutineActionCodec.encode(r.actions, r.endBehavior, r.followUpAction))
         put("cooldownSeconds", r.cooldownSeconds)
         put("lastTriggeredMillis", r.lastTriggeredMillis)
         put("createdAtMillis", r.createdAtMillis)
     }
 
-    private fun jsonToRoutine(o: JSONObject): Routine = Routine(
-        id = o.optLong("id", 0L),
-        name = o.optString("name", "Routine"),
-        description = o.optString("description", ""),
-        isMode = o.optBoolean("isMode", false),
-        iconKey = o.optString("iconKey", "routine"),
-        isEnabled = o.optBoolean("isEnabled", true),
-        conditionMatchMode = runCatching {
-            MatchMode.valueOf(o.optString("conditionMatchMode", MatchMode.ALL.name))
-        }.getOrDefault(MatchMode.ALL),
-        conditions = RoutineActionCodec.decodeConditions(o.optString("conditionsEncoded", "")),
-        actions = RoutineActionCodec.decode(o.optString("actionsEncoded", "")),
-        cooldownSeconds = o.optInt("cooldownSeconds", 30),
-        lastTriggeredMillis = o.optLong("lastTriggeredMillis", 0L),
-        createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
-    )
+    private fun jsonToRoutine(o: JSONObject): Routine {
+        val decoded = RoutineActionCodec.decodeWithMeta(o.optString("actionsEncoded", ""))
+        return Routine(
+            id = o.optLong("id", 0L),
+            name = o.optString("name", "Routine"),
+            description = o.optString("description", ""),
+            isMode = o.optBoolean("isMode", false),
+            iconKey = o.optString("iconKey", "routine"),
+            isEnabled = o.optBoolean("isEnabled", true),
+            conditionMatchMode = runCatching {
+                MatchMode.valueOf(o.optString("conditionMatchMode", MatchMode.ALL.name))
+            }.getOrDefault(MatchMode.ALL),
+            conditions = RoutineActionCodec.decodeConditions(o.optString("conditionsEncoded", "")),
+            actions = decoded.actions,
+            cooldownSeconds = o.optInt("cooldownSeconds", 30),
+            lastTriggeredMillis = o.optLong("lastTriggeredMillis", 0L),
+            createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
+            endBehavior = decoded.endBehavior,
+            followUpAction = decoded.followUpAction
+        )
+    }
 }

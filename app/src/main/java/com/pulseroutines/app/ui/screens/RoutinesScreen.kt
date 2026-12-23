@@ -67,13 +67,13 @@ fun RoutinesScreen(
     onEdit: (Routine) -> Unit,
     onToggle: (Long, Boolean) -> Unit,
     onRunNow: (Routine) -> Unit,
-    onDelete: (Routine) -> Unit
+    onDelete: (Routine) -> Unit,
+    onOpenDiscovery: () -> Unit = {}
 ) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     var showModes by remember { mutableStateOf(false) }
-    var showDiscover by remember { mutableStateOf(false) }
 
     val scrollPx by remember {
         derivedStateOf { listState.firstVisibleItemIndex * 240f + listState.firstVisibleItemScrollOffset }
@@ -116,7 +116,7 @@ fun RoutinesScreen(
                         .clip(RoundedCornerShape(99.dp))
                         .background(glass.glassSurface)
                         .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
-                        .bouncyClick { showDiscover = true }
+                        .bouncyClick { onOpenDiscovery() }
                         .padding(horizontal = 14.dp, vertical = 9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +257,7 @@ fun RoutinesScreen(
                             color = glass.coralBg
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (item.conditions.any { it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank() }) {
+                            if (item.conditions.any { it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank() && it.textParam.isBlank() }) {
                                 Text("Set SMS key", style = MaterialTheme.typography.labelSmall, color = colors.error, modifier = Modifier.padding(end = 6.dp))
                             }
                             IconButton(onClick = { onRunNow(item) }, modifier = Modifier.size(32.dp)) {
@@ -266,45 +266,6 @@ fun RoutinesScreen(
                             IconButton(onClick = { onDelete(item) }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showDiscover) {
-        ModalBottomSheet(
-            onDismissRequest = { showDiscover = false },
-            containerColor = colors.surface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Discover Examples", style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
-                Text(
-                    "Optional starting points — customize every IF and THEN freely.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
-                OptionalTemplates.all().forEach { template ->
-                    FrostedGlassCard(contentPadding = 14.dp, onClick = {
-                        showDiscover = false
-                        onImportTemplate(template)
-                    }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(template.name, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                                Text(template.description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                            }
-                            TextButton(onClick = {
-                                showDiscover = false
-                                onImportTemplate(template)
-                            }) { Text("Use", color = glass.coralBg) }
                         }
                     }
                 }

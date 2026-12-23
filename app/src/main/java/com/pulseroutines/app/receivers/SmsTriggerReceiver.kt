@@ -53,7 +53,13 @@ class SmsTriggerReceiver : BroadcastReceiver() {
                         // Log helpful diagnostic ONLY if passphrase matched (so normal SMS never spams history!)
                         val smsConds = routine.conditions.filter { it.type == ConditionType.SMS_KEYWORD }
                         val secretMatched = smsConds.any {
-                            CryptoVault.smsContainsSecret(body, it.secretSalt, it.secretHash)
+                            CryptoVault.smsMatchesTrigger(
+                                smsBody = body,
+                                storedSaltBase64 = it.secretSalt,
+                                storedHashBase64 = it.secretHash,
+                                plainKeywordsRaw = it.textParam,
+                                caseSensitive = it.caseSensitive
+                            )
                         }
                         if (secretMatched) {
                             val senderAllowed = smsConds.any { CryptoVault.isSenderAllowed(sender, it.trustedSenders) }

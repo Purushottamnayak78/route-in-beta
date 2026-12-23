@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lock
@@ -625,24 +627,52 @@ fun FocusRuleEditorSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surface
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+    val hasChanges = name != (initial?.name ?: "") ||
+        startMin != (initial?.startMinuteOfDay ?: 19 * 60) ||
+        endMin != (initial?.endMinuteOfDay ?: 7 * 60) ||
+        strictMode != (initial?.strictMode ?: true) ||
+        allowFiveMinBypass != (initial?.allowFiveMinBypass ?: false) ||
+        selectedDays.toSet() != (initial?.daysOfWeek ?: setOf(1, 2, 3, 4, 5, 6, 7)) ||
+        selectedApps.toSet() != initial?.blockedPackages.orEmpty() ||
+        selectedSystemFeatures.toSet() != (initial?.blockedSystemFeatures ?: SystemBlockFeature.defaultStrictSet)
+    val requestClose: () -> Unit = {
+        if (hasChanges) showDiscardConfirm = true else onDismiss()
+    }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = requestClose,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .background(colors.surface)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = if (initial == null) "New Focus-in Schedule" else "Edit Schedule",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial == null) "New Focus-in Schedule" else "Edit Schedule",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onSurface
+                )
+                IconButton(onClick = requestClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.onSurface)
+                }
+            }
 
             OutlinedTextField(
                 value = name,
@@ -857,6 +887,24 @@ fun FocusRuleEditorSheet(
             },
             dismissButton = {
                 TextButton(onClick = { pickingStart = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            containerColor = colors.surface,
+            title = { Text("Discard changes?") },
+            text = { Text("You have unsaved edits to this Focus-in schedule.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                }) { Text("Discard", color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) { Text("Keep editing") }
             }
         )
     }

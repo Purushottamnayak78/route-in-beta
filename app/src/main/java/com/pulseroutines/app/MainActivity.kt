@@ -437,7 +437,8 @@ private fun RouteInRoot(
                                             },
                                             onToggle = viewModel::toggleRoutine,
                                             onRunNow = viewModel::runRoutineNow,
-                                            onDelete = viewModel::deleteRoutine
+                                            onDelete = viewModel::deleteRoutine,
+                                            onOpenDiscovery = { overlay = OverlayRoute.DISCOVERY }
                                         )
 
                                         else -> FocusInScreen(

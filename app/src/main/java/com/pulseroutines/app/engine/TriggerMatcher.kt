@@ -201,7 +201,11 @@ object TriggerMatcher {
                 cond.textParam.isBlank() || snapshot.openedAppPackage.equals(cond.textParam, ignoreCase = true)
 
             ConditionType.NOTIFICATION_RECEIVED ->
-                cond.textParam.isBlank() || snapshot.notificationText.contains(cond.textParam, ignoreCase = true)
+                CryptoVault.textMatchesAnyKeyword(
+                    text = snapshot.notificationText,
+                    keywordsRaw = cond.textParam,
+                    caseSensitive = cond.caseSensitive
+                )
 
             ConditionType.MEDIA_PLAYING -> snapshot.isMediaPlaying == cond.boolParam
 
@@ -212,10 +216,12 @@ object TriggerMatcher {
             ConditionType.SMS_KEYWORD -> {
                 if (snapshot.smsBody.isBlank()) return false
                 if (!CryptoVault.isSenderAllowed(snapshot.smsSender, cond.trustedSenders)) return false
-                CryptoVault.smsContainsSecret(
+                CryptoVault.smsMatchesTrigger(
                     smsBody = snapshot.smsBody,
                     storedSaltBase64 = cond.secretSalt,
-                    storedHashBase64 = cond.secretHash
+                    storedHashBase64 = cond.secretHash,
+                    plainKeywordsRaw = cond.textParam,
+                    caseSensitive = cond.caseSensitive
                 )
             }
         }

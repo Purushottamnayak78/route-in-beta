@@ -62,6 +62,192 @@ class RoutineExecutorService : Service() {
         return START_NOT_STICKY
     }
 
+    private data class PreRoutineSnapshot(
+        val ringerMode: Int,
+        val mediaVol: Int,
+        val ringVol: Int,
+        val alarmVol: Int,
+        val brightness: Int?
+    )
+
+    private fun capturePreRoutineState(): PreRoutineSnapshot {
+        val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val brightness = if (android.provider.Settings.System.canWrite(this)) {
+            runCatching {
+                android.provider.Settings.System.getInt(
+                    contentResolver,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS
+                )
+            }.getOrNull()
+        } else null
+        return PreRoutineSnapshot(
+            ringerMode = runCatching { am.ringerMode }.getOrDefault(android.media.AudioManager.RINGER_MODE_NORMAL),
+            mediaVol = runCatching { am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(-1),
+            ringVol = runCatching { am.getStreamVolume(android.media.AudioManager.STREAM_RING) }.getOrDefault(-1),
+            alarmVol = runCatching { am.getStreamVolume(android.media.AudioManager.STREAM_ALARM) }.getOrDefault(-1),
+            brightness = brightness
+        )
+    }
+
+    private suspend fun restorePreRoutineState(snap: PreRoutineSnapshot, wallpaperChanged: Boolean) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (snap.ringerMode != android.media.AudioManager.RINGER_MODE_SILENT || nm.isNotificationPolicyAccessGranted) {
+                am.ringerMode = snap.ringerMode
+            }
+        }
+        if (snap.mediaVol >= 0) runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, snap.mediaVol, 0) }
+        if (snap.ringVol >= 0) runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_RING, snap.ringVol, 0) }
+        if (snap.alarmVol >= 0) runCatching { am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, snap.alarmVol, 0) }
+        if (snap.brightness != null && android.provider.Settings.System.canWrite(this)) {
+            runCatching {
+                android.provider.Settings.System.putInt(
+                    contentResolver,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS,
+                    snap.brightness.coerceIn(0, 255)
+                )
+            }
+        }
+        if (wallpaperChanged && WallpaperHelper.hasBackup(this)) {
+            runCatching { WallpaperHelper.restoreOriginalWallpaper(this) }
+        }
+    }
+
+    private suspend fun executeSingleAction(
+        app: PulseRoutinesApp,
+        routine: Routine,
+        profile: com.pulseroutines.app.domain.model.LostModeProfile,
+        replyPhone: String,
+        action: com.pulseroutines.app.domain.model.RoutineAction
+    ): DeviceControlHelper.ActionResult = runCatching {
+        when (action.type) {
+            ActionType.DELAY -> {
+                val waitSec = action.durationSeconds.coerceIn(1, 300)
+                delay(waitSec * 1000L)
+                DeviceControlHelper.ActionResult(true, "Waited ${waitSec}s")
+            }
+
+            ActionType.PLAY_AUDIO_STANDALONE -> {
+                val ok = StandaloneAudioPlayer.playAndWait(
+                    context = this,
+                    uriString = action.uriString,
+                    duckMusicPlayer = action.boolValue,
+                    maxDurationSeconds = action.durationSeconds
+                )
+                val suffix = if (action.durationSeconds > 0) " (${action.durationSeconds}s)" else ""
+                DeviceControlHelper.ActionResult(ok, if (ok) "Played standalone audio$suffix" else "No audio file picked")
+            }
+
+            ActionType.PLAY_SIREN -> {
+                val sec = action.durationSeconds.coerceIn(5, 300)
+                updateNotification("Emergency Siren", "${sec}s • Tap Stop to silence")
+                SirenGenerator.playSiren(this, sec)
+                DeviceControlHelper.ActionResult(true, "Siren (${sec}s)")
+            }
+
+            ActionType.SET_VOLUME -> DeviceControlHelper.setVolumePercent(this, action.intValue)
+
+            ActionType.SET_RINGER_MODE -> DeviceControlHelper.setRingerMode(this, action.intValue)
+
+            ActionType.SPEAK_TEXT -> {
+                speakAndWait(action.textValue.ifBlank { routine.name })
+                DeviceControlHelper.ActionResult(true, "Spoke TTS")
+            }
+
+            ActionType.SEND_LIVE_LOCATION -> {
+                val recipients = LocationSmsResolver.resolveRecipients(
+                    mode = action.intValue,
+                    predefinedRaw = action.textValue,
+                    triggeringSmsSender = replyPhone,
+                    fallbackLostModePhone = profile.contactPhone
+                )
+                DeviceControlHelper.sendLiveLocationSms(
+                    context = this,
+                    recipients = recipients,
+                    includeBatteryAndTime = action.boolValue,
+                    ownerName = profile.ownerName
+                )
+            }
+
+            ActionType.LOCK_SCREEN -> {
+                val ok = DeviceControlHelper.lockScreen(this)
+                DeviceControlHelper.ActionResult(ok, if (ok) "Locked screen" else "Lock needs Device Admin")
+            }
+
+            ActionType.SET_LOST_WALLPAPER -> {
+                val ok = WallpaperHelper.applyLostModeWallpaper(this, profile)
+                if (ok) app.vaultPreferences.setHasWallpaperBackup(WallpaperHelper.hasBackup(this))
+                DeviceControlHelper.ActionResult(ok, if (ok) "Lost wallpaper set" else "Wallpaper failed")
+            }
+
+            ActionType.SHOW_LOST_SCREEN -> {
+                app.vaultPreferences.setLostModeActive(true)
+                startActivity(LostModeActivity.createIntent(this))
+                DeviceControlHelper.ActionResult(true, "Return card shown")
+            }
+
+            ActionType.RECORD_AUDIO -> {
+                val sec = action.durationSeconds.coerceIn(5, 300)
+                updateNotification("Recording Audio", "Saving ${sec}s private clip")
+                MediaVaultRecorder.recordAudioClip(this, sec)
+            }
+
+            ActionType.RECORD_VIDEO -> {
+                val sec = action.durationSeconds.coerceIn(3, 180)
+                val front = action.intValue == 1
+                startActivity(VideoCaptureActivity.createVideoIntent(this, sec, front, routine.name))
+                DeviceControlHelper.ActionResult(
+                    true,
+                    "Started ${sec}s ${if (front) "Front" else "Rear"} video"
+                )
+            }
+
+            ActionType.TAKE_PHOTO -> {
+                val front = action.intValue == 1
+                startActivity(VideoCaptureActivity.createPhotoIntent(this, front, routine.name))
+                DeviceControlHelper.ActionResult(
+                    true,
+                    "Started ${if (front) "Front" else "Rear"} photo capture"
+                )
+            }
+
+            ActionType.OPEN_APP -> DeviceControlHelper.openApp(this, action.textValue)
+
+            ActionType.TOGGLE_FLASHLIGHT -> {
+                val mode = if (action.intValue in 0..2) action.intValue else if (action.boolValue) 1 else 0
+                val (ok, finalOn) = DeviceControlHelper.toggleFlashlightMode(this, mode)
+                DeviceControlHelper.ActionResult(ok, if (ok) "Flashlight ${if (finalOn) "ON" else "OFF"}" else "Flashlight unavailable")
+            }
+
+            ActionType.SET_BRIGHTNESS -> DeviceControlHelper.setBrightnessPercent(this, action.intValue)
+
+            ActionType.TOGGLE_BATTERY_SAVER -> DeviceControlHelper.tryEnableBatterySaver(this, action.boolValue)
+
+            ActionType.TOGGLE_DND -> DeviceControlHelper.toggleDnd(this, action.boolValue)
+
+            ActionType.VIBRATE -> {
+                DeviceControlHelper.vibrate(this)
+                DeviceControlHelper.ActionResult(true, "Vibrated")
+            }
+
+            ActionType.SHOW_NOTIFICATION -> {
+                postAlertNotification(routine.name, action.textValue.ifBlank { "Routine executed." })
+                DeviceControlHelper.ActionResult(true, "Notification sent")
+            }
+
+            ActionType.TOGGLE_WIFI -> DeviceControlHelper.setWifi(this, action.boolValue)
+
+            ActionType.TOGGLE_MOBILE_DATA -> DeviceControlHelper.setMobileData(this, action.boolValue)
+
+            ActionType.TOGGLE_LOCATION -> DeviceControlHelper.setLocationEnabled(this, action.boolValue)
+
+            ActionType.OPEN_BLUETOOTH_PANEL -> DeviceControlHelper.openBluetoothSettings(this)
+        }
+    }.getOrElse { err ->
+        DeviceControlHelper.ActionResult(false, "${action.type.displayName} error: ${err.message ?: "failed"}")
+    }
+
     private suspend fun executeRoutine(
         app: PulseRoutinesApp,
         routine: Routine,
@@ -71,131 +257,33 @@ class RoutineExecutorService : Service() {
         val results = mutableListOf<DeviceControlHelper.ActionResult>()
         app.routineRepository.markTriggered(routine.id)
         val profile = app.vaultPreferences.getLostModeProfile()
+        val preSnapshot = if (routine.endBehavior == com.pulseroutines.app.domain.model.EndBehavior.RESTORE_PREVIOUS) {
+            capturePreRoutineState()
+        } else null
+        var wallpaperChanged = false
 
         for (action in routine.actions) {
             updateNotification(routine.name, action.label.ifBlank { action.type.displayName })
-            val res = runCatching {
-                when (action.type) {
-                    ActionType.DELAY -> {
-                        val waitSec = action.durationSeconds.coerceIn(1, 300)
-                        delay(waitSec * 1000L)
-                        DeviceControlHelper.ActionResult(true, "Waited ${waitSec}s")
-                    }
-
-                    ActionType.PLAY_AUDIO_STANDALONE -> {
-                        val ok = StandaloneAudioPlayer.playAndWait(this, action.uriString, action.boolValue)
-                        DeviceControlHelper.ActionResult(ok, if (ok) "Played standalone audio" else "No audio file picked")
-                    }
-
-                    ActionType.PLAY_SIREN -> {
-                        val sec = action.durationSeconds.coerceIn(5, 300)
-                        updateNotification("Emergency Siren", "${sec}s • Tap Stop to silence")
-                        SirenGenerator.playSiren(this, sec)
-                        DeviceControlHelper.ActionResult(true, "Siren (${sec}s)")
-                    }
-
-                    ActionType.SET_VOLUME -> DeviceControlHelper.setVolumePercent(this, action.intValue)
-
-                    ActionType.SET_RINGER_MODE -> DeviceControlHelper.setRingerMode(this, action.intValue)
-
-                    ActionType.SPEAK_TEXT -> {
-                        speakAndWait(action.textValue.ifBlank { routine.name })
-                        DeviceControlHelper.ActionResult(true, "Spoke TTS")
-                    }
-
-                    ActionType.SEND_LIVE_LOCATION -> {
-                        val recipients = LocationSmsResolver.resolveRecipients(
-                            mode = action.intValue,
-                            predefinedRaw = action.textValue,
-                            triggeringSmsSender = replyPhone,
-                            fallbackLostModePhone = profile.contactPhone
-                        )
-                        DeviceControlHelper.sendLiveLocationSms(
-                            context = this,
-                            recipients = recipients,
-                            includeBatteryAndTime = action.boolValue,
-                            ownerName = profile.ownerName
-                        )
-                    }
-
-                    ActionType.LOCK_SCREEN -> {
-                        val ok = DeviceControlHelper.lockScreen(this)
-                        DeviceControlHelper.ActionResult(ok, if (ok) "Locked screen" else "Lock needs Device Admin")
-                    }
-
-                    ActionType.SET_LOST_WALLPAPER -> {
-                        val ok = WallpaperHelper.applyLostModeWallpaper(this, profile)
-                        if (ok) app.vaultPreferences.setHasWallpaperBackup(WallpaperHelper.hasBackup(this))
-                        DeviceControlHelper.ActionResult(ok, if (ok) "Lost wallpaper set" else "Wallpaper failed")
-                    }
-
-                    ActionType.SHOW_LOST_SCREEN -> {
-                        app.vaultPreferences.setLostModeActive(true)
-                        startActivity(LostModeActivity.createIntent(this))
-                        DeviceControlHelper.ActionResult(true, "Return card shown")
-                    }
-
-                    ActionType.RECORD_AUDIO -> {
-                        val sec = action.durationSeconds.coerceIn(5, 300)
-                        updateNotification("Recording Audio", "Saving ${sec}s private clip")
-                        MediaVaultRecorder.recordAudioClip(this, sec)
-                    }
-
-                    ActionType.RECORD_VIDEO -> {
-                        val sec = action.durationSeconds.coerceIn(3, 180)
-                        val front = action.intValue == 1
-                        startActivity(VideoCaptureActivity.createVideoIntent(this, sec, front, routine.name))
-                        DeviceControlHelper.ActionResult(
-                            true,
-                            "Started ${sec}s ${if (front) "Front" else "Rear"} video"
-                        )
-                    }
-
-                    ActionType.TAKE_PHOTO -> {
-                        val front = action.intValue == 1
-                        startActivity(VideoCaptureActivity.createPhotoIntent(this, front, routine.name))
-                        DeviceControlHelper.ActionResult(
-                            true,
-                            "Started ${if (front) "Front" else "Rear"} photo capture"
-                        )
-                    }
-
-                    ActionType.OPEN_APP -> DeviceControlHelper.openApp(this, action.textValue)
-
-                    ActionType.TOGGLE_FLASHLIGHT -> {
-                        val mode = if (action.intValue in 0..2) action.intValue else if (action.boolValue) 1 else 0
-                        val (ok, finalOn) = DeviceControlHelper.toggleFlashlightMode(this, mode)
-                        DeviceControlHelper.ActionResult(ok, if (ok) "Flashlight ${if (finalOn) "ON" else "OFF"}" else "Flashlight unavailable")
-                    }
-
-                    ActionType.SET_BRIGHTNESS -> DeviceControlHelper.setBrightnessPercent(this, action.intValue)
-
-                    ActionType.TOGGLE_BATTERY_SAVER -> DeviceControlHelper.tryEnableBatterySaver(this, action.boolValue)
-
-                    ActionType.TOGGLE_DND -> DeviceControlHelper.toggleDnd(this, action.boolValue)
-
-                    ActionType.VIBRATE -> {
-                        DeviceControlHelper.vibrate(this)
-                        DeviceControlHelper.ActionResult(true, "Vibrated")
-                    }
-
-                    ActionType.SHOW_NOTIFICATION -> {
-                        postAlertNotification(routine.name, action.textValue.ifBlank { "Routine executed." })
-                        DeviceControlHelper.ActionResult(true, "Notification sent")
-                    }
-
-                    ActionType.TOGGLE_WIFI -> DeviceControlHelper.setWifi(this, action.boolValue)
-
-                    ActionType.TOGGLE_MOBILE_DATA -> DeviceControlHelper.setMobileData(this, action.boolValue)
-
-                    ActionType.TOGGLE_LOCATION -> DeviceControlHelper.setLocationEnabled(this, action.boolValue)
-
-                    ActionType.OPEN_BLUETOOTH_PANEL -> DeviceControlHelper.openBluetoothSettings(this)
-                }
-            }.getOrElse { err ->
-                DeviceControlHelper.ActionResult(false, "${action.type.displayName} error: ${err.message ?: "failed"}")
-            }
+            val res = executeSingleAction(app, routine, profile, replyPhone, action)
+            if (action.type == ActionType.SET_LOST_WALLPAPER && res.ok) wallpaperChanged = true
             results.add(res)
+        }
+
+        // Apply post-routine behavior ("After routine ends")
+        when (routine.endBehavior) {
+            com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES -> Unit
+            com.pulseroutines.app.domain.model.EndBehavior.RESTORE_PREVIOUS -> {
+                if (preSnapshot != null) {
+                    restorePreRoutineState(preSnapshot, wallpaperChanged)
+                    results.add(DeviceControlHelper.ActionResult(true, "Reverted earlier state"))
+                }
+            }
+            com.pulseroutines.app.domain.model.EndBehavior.RUN_FOLLOWUP -> {
+                routine.followUpAction?.let { followUp ->
+                    updateNotification(routine.name, "Follow-up: ${followUp.label.ifBlank { followUp.type.displayName }}")
+                    results.add(executeSingleAction(app, routine, profile, replyPhone, followUp))
+                }
+            }
         }
 
         val allOk = results.isNotEmpty() && results.all { it.ok }

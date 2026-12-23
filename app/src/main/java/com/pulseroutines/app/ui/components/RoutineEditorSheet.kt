@@ -1,7 +1,11 @@
 package com.pulseroutines.app.ui.components
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.ContactsContract
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -14,11 +18,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +39,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,14 +47,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,10 +66,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.pulseroutines.app.domain.model.ActionType
 import com.pulseroutines.app.domain.model.ConditionJoiner
 import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.domain.model.ConnectedDevicesState
+import com.pulseroutines.app.domain.model.EndBehavior
 import com.pulseroutines.app.domain.model.InstalledAppRef
 import com.pulseroutines.app.domain.model.MatchMode
 import com.pulseroutines.app.domain.model.Routine
@@ -76,7 +86,8 @@ import com.pulseroutines.app.ui.theme.LocalGlassPalette
 
 /**
  * Full Samsung Modes & Routines style Multi-IF (true mixed AND/OR chains: A AND B OR C)
- * + real device discovery pickers + Multi-THEN visual builder.
+ * + real device discovery pickers + Multi-THEN visual builder + EndBehavior.
+ * Rendered as a full-screen Dialog (never swipe-dismissible) with unsaved-changes guard.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,11 +104,12 @@ fun RoutineEditorSheet(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val glass = LocalGlassPalette.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var isMode by remember { mutableStateOf(initial?.isMode ?: defaultIsMode) }
     var matchMode by remember { mutableStateOf(initial?.conditionMatchMode ?: MatchMode.ALL) }
+    var endBehavior by remember { mutableStateOf(initial?.endBehavior ?: EndBehavior.KEEP_CHANGES) }
+    var followUpAction by remember { mutableStateOf(initial?.followUpAction) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val conditions = remember {
@@ -113,10 +125,22 @@ fun RoutineEditorSheet(
 
     var showConditionPicker by remember { mutableStateOf(false) }
     var showActionPicker by remember { mutableStateOf(false) }
+    var showFollowUpPicker by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
     var pickingAudioIndex by remember { mutableIntStateOf(-1) }
     var pickingAppIndex by remember { mutableIntStateOf(-1) }
     var pickingConditionAppIndex by remember { mutableIntStateOf(-1) }
     var timePickerTarget by remember { mutableStateOf<Pair<Int, Boolean>?>(null) } // index to isStart
+
+    val hasChanges = name != (initial?.name ?: "") ||
+        isMode != (initial?.isMode ?: defaultIsMode) ||
+        endBehavior != (initial?.endBehavior ?: EndBehavior.KEEP_CHANGES) ||
+        followUpAction != initial?.followUpAction ||
+        conditions.toList() != initial?.conditions.orEmpty() ||
+        actions.toList() != initial?.actions.orEmpty()
+    val requestClose: () -> Unit = {
+        if (hasChanges) showDiscardConfirm = true else onDismiss()
+    }
 
     val audioPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -137,28 +161,43 @@ fun RoutineEditorSheet(
         pickingAudioIndex = -1
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.surface
+    Dialog(
+        onDismissRequest = requestClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
+                .background(colors.surface)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = if (initial == null) {
-                    if (isMode) "Create mode" else "Create routine"
-                } else {
-                    if (isMode) "Edit mode" else "Edit routine"
-                },
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.onSurface
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (initial == null) {
+                        if (isMode) "Create mode" else "Create routine"
+                    } else {
+                        if (isMode) "Edit mode" else "Edit routine"
+                    },
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onSurface
+                )
+                IconButton(onClick = requestClose) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = colors.onSurface)
+                }
+            }
 
             OutlinedTextField(
                 value = name,
@@ -388,6 +427,55 @@ fun RoutineEditorSheet(
                 }
             }
 
+            // AFTER ROUTINE ENDS SECTION
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.background)
+                    .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("After routine ends", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                EndBehavior.entries.forEach { option ->
+                    val selected = endBehavior == option
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) colors.primaryContainer else colors.surface)
+                            .border(1.dp, if (selected) colors.primary else colors.outline, RoundedCornerShape(12.dp))
+                            .bouncyClick(scaleDown = 0.98f) { endBehavior = option }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(option.displayName, style = MaterialTheme.typography.titleSmall, color = if (selected) colors.primary else colors.onSurface)
+                            Text(option.description, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = endBehavior == EndBehavior.RUN_FOLLOWUP) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = followUpAction?.let { "Follow-up: ${it.label.ifBlank { it.type.displayName }}" }
+                                ?: "No follow-up action chosen",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showFollowUpPicker = true }) {
+                            Text(if (followUpAction == null) "Choose" else "Change")
+                        }
+                    }
+                }
+            }
+
             if (errorMessage != null) {
                 Text(errorMessage.orEmpty(), color = colors.error, style = MaterialTheme.typography.bodyMedium)
             }
@@ -405,8 +493,10 @@ fun RoutineEditorSheet(
                                 LocationSmsResolver.parsePhoneList(it.textValue).isEmpty()
                         } -> errorMessage = "Enter at least one recipient phone number for Send live location SMS (or choose SMS sender)."
                         conditions.any {
-                            it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank()
-                        } -> errorMessage = "Enter a secret passphrase for your Message received condition."
+                            it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank() && it.textParam.isBlank()
+                        } -> errorMessage = "Add at least one keyword (or secret passphrase) for your Message received condition."
+                        endBehavior == EndBehavior.RUN_FOLLOWUP && followUpAction == null ->
+                            errorMessage = "Choose a follow-up action for 'After routine ends'."
                         else -> {
                             onSave(
                                 Routine(
@@ -421,7 +511,9 @@ fun RoutineEditorSheet(
                                     actions = actions.toList(),
                                     cooldownSeconds = initial?.cooldownSeconds ?: 30,
                                     lastTriggeredMillis = initial?.lastTriggeredMillis ?: 0L,
-                                    createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis()
+                                    createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis(),
+                                    endBehavior = endBehavior,
+                                    followUpAction = if (endBehavior == EndBehavior.RUN_FOLLOWUP) followUpAction else null
                                 )
                             )
                         }
@@ -433,6 +525,48 @@ fun RoutineEditorSheet(
                 Text(if (initial == null) "Save" else "Save changes")
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            containerColor = colors.surface,
+            title = { Text("Discard changes?") },
+            text = { Text("You have unsaved changes to this ${if (isMode) "mode" else "routine"}.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    onDismiss()
+                }) { Text("Discard", color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) { Text("Keep editing") }
+            }
+        )
+    }
+
+    if (showFollowUpPicker) {
+        CategorizedPickerDialog(
+            title = "Choose follow-up action",
+            items = ActionType.entries.map { PickerEntry(it.category, it.displayName, it.shortDescription, it) },
+            onDismiss = { showFollowUpPicker = false },
+            onSelect = { type ->
+                followUpAction = RoutineAction(
+                    type = type,
+                    durationSeconds = when (type) {
+                        ActionType.DELAY -> 2
+                        ActionType.PLAY_SIREN -> 30
+                        ActionType.RECORD_AUDIO -> 15
+                        ActionType.RECORD_VIDEO -> 10
+                        else -> 0
+                    },
+                    intValue = if (type == ActionType.SET_BRIGHTNESS) 50 else 100,
+                    boolValue = true,
+                    label = type.displayName
+                )
+                showFollowUpPicker = false
+            }
+        )
     }
 
     // Condition picker dialog (categorized)
@@ -953,10 +1087,27 @@ private fun ConditionCard(
                 OutlinedTextField(
                     value = cond.textParam,
                     onValueChange = { onUpdate(cond.copy(textParam = it)) },
-                    label = { Text("App name or keyword (e.g., WhatsApp, SOS)") },
-                    singleLine = true,
+                    label = { Text("Keywords (comma-separated, e.g. SOS, WhatsApp, urgent)") },
+                    singleLine = false,
+                    maxLines = 2,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Case sensitive matching", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Switch(
+                        checked = cond.caseSensitive,
+                        onCheckedChange = { onUpdate(cond.copy(caseSensitive = it)) }
+                    )
+                }
+                Text(
+                    "Triggers if ANY keyword above appears (leave blank to match all notifications).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
                 )
             }
 
@@ -972,6 +1123,72 @@ private fun ConditionCard(
             }
 
             ConditionType.SMS_KEYWORD -> {
+                val context = LocalContext.current
+                var senderModeSpecific by remember(cond.trustedSenders.isNotEmpty()) {
+                    mutableStateOf(cond.trustedSenders.isNotEmpty())
+                }
+                val contactPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickContact()
+                ) { contactUri ->
+                    if (contactUri != null) {
+                        val number = runCatching {
+                            val idCursor = context.contentResolver.query(
+                                contactUri,
+                                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+                                null, null, null
+                            )
+                            var found = ""
+                            idCursor?.use { cur ->
+                                if (cur.moveToFirst()) {
+                                    val contactId = cur.getString(0)
+                                    val phoneCursor = context.contentResolver.query(
+                                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                                        arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                                        arrayOf(contactId),
+                                        null
+                                    )
+                                    phoneCursor?.use { pc ->
+                                        if (pc.moveToFirst()) found = pc.getString(0).orEmpty()
+                                    }
+                                }
+                            }
+                            found.trim()
+                        }.getOrDefault("")
+                        if (number.isNotBlank()) {
+                            val updated = cond.trustedSenders + number
+                            sendersDraft = updated.joinToString(", ")
+                            senderModeSpecific = true
+                            onUpdate(cond.copy(trustedSenders = updated))
+                        }
+                    }
+                }
+                val contactsPermLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    if (granted) contactPicker.launch(null)
+                }
+
+                OutlinedTextField(
+                    value = cond.textParam,
+                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
+                    label = { Text("Keywords (comma-separated, e.g. FINDME, SOS, lost)") },
+                    singleLine = false,
+                    maxLines = 2,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Case sensitive matching", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    Switch(
+                        checked = cond.caseSensitive,
+                        onCheckedChange = { onUpdate(cond.copy(caseSensitive = it)) }
+                    )
+                }
                 OutlinedTextField(
                     value = smsDraft,
                     onValueChange = {
@@ -981,28 +1198,73 @@ private fun ConditionCard(
                             onUpdate(cond.copy(secretSalt = salt, secretHash = CryptoVault.hashSecret(it, salt)))
                         }
                     },
-                    label = { Text(if (cond.secretHash.isBlank()) "Secret passphrase (required)" else "Passphrase saved (type to replace)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    "Exact case match (e.g., FINDME ≠ findme). Punctuation around the keyword is ignored.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = sendersDraft,
-                    onValueChange = {
-                        sendersDraft = it
-                        val set = it.split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() }.toSet()
-                        onUpdate(cond.copy(trustedSenders = set))
+                    label = {
+                        Text(
+                            if (cond.secretHash.isBlank()) "Optional encrypted passphrase (fallback)"
+                            else "Encrypted passphrase saved (type to replace)"
+                        )
                     },
-                    label = { Text("Trusted senders (comma-separated, optional)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text("Received from", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(false to "Any sender", true to "Specific contact / #").forEach { (specific, lbl) ->
+                        val active = senderModeSpecific == specific
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) colors.primaryContainer else colors.background)
+                                .border(1.dp, if (active) colors.primary else colors.outline, RoundedCornerShape(10.dp))
+                                .bouncyClick {
+                                    senderModeSpecific = specific
+                                    if (!specific) {
+                                        sendersDraft = ""
+                                        onUpdate(cond.copy(trustedSenders = emptySet()))
+                                    }
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (active) colors.primary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = senderModeSpecific) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = sendersDraft,
+                            onValueChange = {
+                                sendersDraft = it
+                                val set = it.split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() }.toSet()
+                                onUpdate(cond.copy(trustedSenders = set))
+                            },
+                            label = { Text("Phone number(s), comma-separated") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.READ_CONTACTS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPerm) contactPicker.launch(null)
+                                else contactsPermLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Pick from contacts")
+                        }
+                    }
+                }
             }
 
             ConditionType.SAMSUNG_DEX, ConditionType.SMART_VIEW, ConditionType.LINK_TO_WINDOWS,
@@ -1104,6 +1366,36 @@ private fun ActionCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(if (action.uriString.isBlank()) "Pick audio file" else action.label)
                 }
+                Text(
+                    "Playback duration (stops automatically; 0 = play full song)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant
+                )
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Full song", 10 to "10s", 30 to "30s", 60 to "1m", 120 to "2m", 300 to "5m").forEach { (sec, lbl) ->
+                        val active = action.durationSeconds == sec
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .bouncyClick { onUpdate(action.copy(durationSeconds = sec)) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = if (action.durationSeconds <= 0) "0" else action.durationSeconds.toString(),
+                    onValueChange = { raw ->
+                        val sec = (raw.filter { it.isDigit() }.toIntOrNull() ?: 0).coerceIn(0, 3600)
+                        onUpdate(action.copy(durationSeconds = sec))
+                    },
+                    label = { Text("Custom seconds (0 = full song)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             ActionType.OPEN_APP -> {
@@ -1115,7 +1407,7 @@ private fun ActionCard(
             }
 
             ActionType.DELAY, ActionType.PLAY_SIREN -> {
-                val presets = if (action.type == ActionType.DELAY) listOf(1, 2, 5, 10, 30) else listOf(15, 30, 60, 120, 180)
+                val presets = if (action.type == ActionType.DELAY) listOf(1, 2, 5, 10, 30) else listOf(15, 30, 60, 120, 180, 300)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     presets.forEach { sec ->
                         val active = action.durationSeconds == sec
@@ -1126,7 +1418,7 @@ private fun ActionCard(
                                 .bouncyClick { onUpdate(action.copy(durationSeconds = sec, label = "${action.type.displayName} (${sec}s)")) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text("${sec}s", style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                            Text(if (sec >= 60 && action.type == ActionType.PLAY_SIREN) "${sec / 60}m" else "${sec}s", style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
                         }
                     }
                 }

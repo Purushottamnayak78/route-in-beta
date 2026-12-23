@@ -111,13 +111,28 @@ object DiscoveryCatalogRepository {
                         val cType = runCatching { ConditionType.valueOf(c.optString("type", "")) }.getOrNull() ?: continue
                         val joiner = runCatching { ConditionJoiner.valueOf(c.optString("joiner", "AND")) }
                             .getOrDefault(ConditionJoiner.AND)
+                        val senders = mutableSetOf<String>()
+                        c.optJSONArray("trustedSenders")?.let { arr ->
+                            for (k in 0 until arr.length()) {
+                                val s = arr.optString(k).trim()
+                                if (s.isNotEmpty()) senders.add(s)
+                            }
+                        }
+                        if (senders.isEmpty()) {
+                            val csv = c.optString("trustedSendersText", "").trim()
+                            if (csv.isNotEmpty()) {
+                                csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { senders.add(it) }
+                            }
+                        }
                         conditions.add(
                             RoutineCondition(
                                 type = cType,
                                 textParam = c.optString("valueText", c.optString("textParam", "")),
                                 intParam = if (c.has("intParam")) c.optInt("intParam", 0) else c.optInt("intValue", 0),
                                 boolParam = if (c.has("boolParam")) c.optBoolean("boolParam", true) else c.optBoolean("boolValue", true),
-                                joinWithPrev = joiner
+                                trustedSenders = senders,
+                                joinWithPrev = joiner,
+                                caseSensitive = c.optBoolean("caseSensitive", false)
                             )
                         )
                     }
@@ -141,6 +156,23 @@ object DiscoveryCatalogRepository {
                     }
                 }
 
+                val endBehavior = runCatching {
+                    com.pulseroutines.app.domain.model.EndBehavior.valueOf(obj.optString("endBehavior", "KEEP_CHANGES"))
+                }.getOrDefault(com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES)
+                val followUpObj = obj.optJSONObject("followUpAction")
+                val followUpAction = followUpObj?.let { fa ->
+                    val fType = runCatching { ActionType.valueOf(fa.optString("type", "")) }.getOrNull()
+                    if (fType != null) {
+                        RoutineAction(
+                            type = fType,
+                            durationSeconds = fa.optInt("durationSeconds", 0),
+                            intValue = fa.optInt("intValue", 100),
+                            textValue = fa.optString("textValue", ""),
+                            boolValue = fa.optBoolean("boolValue", true)
+                        )
+                    } else null
+                }
+
                 routineTemplates.add(
                     DiscoveryRoutineTemplate(
                         id = id,
@@ -156,7 +188,9 @@ object DiscoveryCatalogRepository {
                             isEnabled = true,
                             conditionMatchMode = matchMode,
                             conditions = conditions,
-                            actions = actions
+                            actions = actions,
+                            endBehavior = endBehavior,
+                            followUpAction = followUpAction
                         )
                     )
                 )

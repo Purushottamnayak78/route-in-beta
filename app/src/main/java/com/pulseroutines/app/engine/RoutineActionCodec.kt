@@ -15,40 +15,83 @@ object RoutineActionCodec {
 
     private const val ITEM_SEP = ";"
     private const val FIELD_SEP = "|"
+    private const val META_END_PREFIX = "__META_END__"
 
-    fun encode(actions: List<RoutineAction>): String =
-        actions.joinToString(ITEM_SEP) { action ->
-            listOf(
-                action.type.name,
-                action.durationSeconds.toString(),
-                action.intValue.toString(),
-                b64(action.textValue),
-                b64(action.uriString),
-                action.boolValue.toString(),
-                b64(action.label)
-            ).joinToString(FIELD_SEP)
-        }
+    data class DecodedActions(
+        val actions: List<RoutineAction>,
+        val endBehavior: com.pulseroutines.app.domain.model.EndBehavior =
+            com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES,
+        val followUpAction: RoutineAction? = null
+    )
 
-    fun decode(raw: String): List<RoutineAction> {
-        if (raw.isBlank()) return emptyList()
-        return raw.split(ITEM_SEP).mapNotNull { chunk ->
-            val parts = chunk.split(FIELD_SEP)
-            if (parts.size < 7) return@mapNotNull null
-            val type = when (parts[0]) {
-                "TOGGLE_WIFI_DATA" -> ActionType.TOGGLE_WIFI
-                else -> runCatching { ActionType.valueOf(parts[0]) }.getOrNull()
-            } ?: return@mapNotNull null
-            RoutineAction(
-                type = type,
-                durationSeconds = parts[1].toIntOrNull() ?: 2,
-                intValue = parts[2].toIntOrNull() ?: 100,
-                textValue = unb64(parts[3]),
-                uriString = unb64(parts[4]),
-                boolValue = parts[5].toBooleanStrictOrNull() ?: true,
-                label = unb64(parts[6])
-            )
-        }
+    fun encode(
+        actions: List<RoutineAction>,
+        endBehavior: com.pulseroutines.app.domain.model.EndBehavior =
+            com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES,
+        followUpAction: RoutineAction? = null
+    ): String {
+        val actionPart = actions.joinToString(ITEM_SEP) { encodeSingleAction(it) }
+        val needsMeta = endBehavior != com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES ||
+            followUpAction != null
+        if (!needsMeta) return actionPart
+        val followEncoded = followUpAction?.let { b64(encodeSingleAction(it)) }.orEmpty()
+        val metaChunk = listOf(META_END_PREFIX, endBehavior.name, followEncoded).joinToString(FIELD_SEP)
+        return if (actionPart.isEmpty()) metaChunk else "$actionPart$ITEM_SEP$metaChunk"
     }
+
+    private fun encodeSingleAction(action: RoutineAction): String =
+        listOf(
+            action.type.name,
+            action.durationSeconds.toString(),
+            action.intValue.toString(),
+            b64(action.textValue),
+            b64(action.uriString),
+            action.boolValue.toString(),
+            b64(action.label)
+        ).joinToString(FIELD_SEP)
+
+    private fun decodeSingleAction(chunk: String): RoutineAction? {
+        val parts = chunk.split(FIELD_SEP)
+        if (parts.size < 7) return null
+        val type = when (parts[0]) {
+            "TOGGLE_WIFI_DATA" -> ActionType.TOGGLE_WIFI
+            else -> runCatching { ActionType.valueOf(parts[0]) }.getOrNull()
+        } ?: return null
+        return RoutineAction(
+            type = type,
+            durationSeconds = parts[1].toIntOrNull() ?: 2,
+            intValue = parts[2].toIntOrNull() ?: 100,
+            textValue = unb64(parts[3]),
+            uriString = unb64(parts[4]),
+            boolValue = parts[5].toBooleanStrictOrNull() ?: true,
+            label = unb64(parts[6])
+        )
+    }
+
+    fun decodeWithMeta(raw: String): DecodedActions {
+        if (raw.isBlank()) return DecodedActions(emptyList())
+        val items = mutableListOf<RoutineAction>()
+        var endBehavior = com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES
+        var followUp: RoutineAction? = null
+        raw.split(ITEM_SEP).forEach { chunk ->
+            if (chunk.startsWith("$META_END_PREFIX$FIELD_SEP")) {
+                val parts = chunk.split(FIELD_SEP)
+                if (parts.size >= 2) {
+                    endBehavior = runCatching {
+                        com.pulseroutines.app.domain.model.EndBehavior.valueOf(parts[1])
+                    }.getOrDefault(com.pulseroutines.app.domain.model.EndBehavior.KEEP_CHANGES)
+                }
+                if (parts.size >= 3 && parts[2].isNotBlank()) {
+                    followUp = decodeSingleAction(unb64(parts[2]))
+                }
+            } else {
+                decodeSingleAction(chunk)?.let { items.add(it) }
+            }
+        }
+        return DecodedActions(items, endBehavior, followUp)
+    }
+
+    fun decode(raw: String): List<RoutineAction> = decodeWithMeta(raw).actions
 
     fun encodeConditions(conditions: List<RoutineCondition>): String =
         conditions.joinToString(ITEM_SEP) { cond ->
@@ -64,7 +107,8 @@ object RoutineActionCodec {
                 cond.secretHash,
                 b64(cond.trustedSenders.joinToString(",")),
                 b64(cond.label),
-                cond.joinWithPrev.name
+                cond.joinWithPrev.name,
+                cond.caseSensitive.toString()
             ).joinToString(FIELD_SEP)
         }
 
@@ -90,6 +134,12 @@ object RoutineActionCodec {
             } else {
                 ConditionJoiner.AND
             }
+            val caseSensitive = if (parts.size >= 13) {
+                parts[12].toBooleanStrictOrNull() ?: false
+            } else {
+                // Preserve exact-case default for legacy SMS hashed-passphrase rules.
+                type == ConditionType.SMS_KEYWORD && parts[8].isNotBlank()
+            }
             RoutineCondition(
                 type = type,
                 textParam = unb64(parts[1]),
@@ -102,7 +152,8 @@ object RoutineActionCodec {
                 secretHash = parts[8],
                 trustedSenders = senders,
                 label = unb64(parts[10]),
-                joinWithPrev = joiner
+                joinWithPrev = joiner,
+                caseSensitive = caseSensitive
             )
         }
     }
