@@ -41,31 +41,34 @@ data class DiscoveryCatalog(
 
 object DiscoveryCatalogRepository {
 
+    const val STUDIO_API_URL =
+        "https://route-in-studio-740541695553.asia-southeast1.run.app/api/catalog"
     const val CATALOG_RAW_URL =
         "https://raw.githubusercontent.com/purushotthamnayak1-ui/PulseRoutines/main/discovery/catalog.json"
 
     suspend fun fetchLiveOrFallback(context: Context): DiscoveryCatalog = withContext(Dispatchers.IO) {
         val cacheFile = java.io.File(context.filesDir, "discovery_cache.json")
-        val live = runCatching {
-            val conn = (URL("$CATALOG_RAW_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8_000
-                readTimeout = 10_000
-                useCaches = false
-                setRequestProperty("User-Agent", "Route-in-Discovery")
-            }
-            try {
-                if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-                val raw = conn.inputStream.bufferedReader().use { it.readText() }
-                val parsed = parseCatalog(raw, isFromLive = true)
-                runCatching { cacheFile.writeText(raw) }
-                parsed
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
-
-        if (live != null) return@withContext live
+        for (endpoint in listOf(STUDIO_API_URL, CATALOG_RAW_URL)) {
+            val live = runCatching {
+                val conn = (URL("$endpoint?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 10_000
+                    useCaches = false
+                    setRequestProperty("User-Agent", "Route-in-Discovery")
+                }
+                try {
+                    if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+                    val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                    val parsed = parseCatalog(raw, isFromLive = true)
+                    runCatching { cacheFile.writeText(raw) }
+                    parsed
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+            if (live != null) return@withContext live
+        }
 
         val cachedRaw = runCatching { if (cacheFile.exists()) cacheFile.readText() else null }.getOrNull()
         if (!cachedRaw.isNullOrBlank()) {

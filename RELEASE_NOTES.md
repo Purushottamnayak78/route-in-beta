@@ -1,9 +1,6 @@
-## Route-in v5.2.0 — Light/Dark Home Toggle, Morning Silent Self-Update, Motion-Graphics Setup & Silent Discovery Sync
+## Route-in v5.3.0 — Connected Live to Route-in Studio Web Console
 
 ### What's New
-- **Home Screen Header Refined**: Replaced the silent & preview buttons next to your profile photo with a clean **Light / Dark mode toggle** button right beside your ringed avatar.
-- **Morning Silent Auto-Update (Enabled by Default)**:
-  - Runs automatically every morning (**~7:30 AM local time** via `AlarmManager` + daily `JobScheduler` backup).
-  - Uses Android 12+ **`PackageInstaller` + `UPDATE_PACKAGES_WITHOUT_USER_ACTION`** so updates download **and install automatically** once Route-in is its own installer of record (your first self-update asks once to set ownership; subsequent morning updates install silently with zero taps!).
-- **Refreshed 5-Step Motion-Graphics Walkthrough**: Completely redesigned initial setup (`OnboardingScreen`) with flowing page-synced sine ribbons, orbiting ambient geometry, spring-physics choreography, animated hero emblem, Android 13–15 Restricted Settings tip, live reacting Theme & Feel preview card, and glowing celebration ready step.
-- **Instant Background Discovery Sync**: Caches published Discovery templates locally and refreshes automatically on app startup so new templates pushed from the Web Console appear seamlessly without updating the app.
+- **Direct Real-Time Sync with Route-in Studio**: Your app now fetches Discovery routines and predefined Focus-in schedules directly from the live **Route-in Studio** web app (`https://route-in-studio-740541695553.asia-southeast1.run.app/api/catalog`).
+- **One-Click Publish Without App Updates**: Author routines & Focus-in schedules using sliders, ON/OFF switches, Front/Rear camera chips, duration pickers, day pills, and system guard cards in Route-in Studio, click **Publish to App**, and every user gets them immediately without rebuilding or updating the APK.
+- Includes offline cache + GitHub + bundled template fallbacks so Discovery always works smoothly even offline.
