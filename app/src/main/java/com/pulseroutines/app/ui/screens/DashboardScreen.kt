@@ -141,11 +141,26 @@ fun DashboardScreen(
                     RouteInLogoMark(size = 34.dp, animated = false)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text(
-                            text = "Route-in",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = glass.coralBg
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Route-in",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = glass.coralBg
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(glass.coralBg.copy(alpha = 0.14f))
+                                    .border(0.5.dp, glass.coralBg.copy(alpha = 0.35f), RoundedCornerShape(99.dp))
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "v${com.pulseroutines.app.BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = glass.coralBg
+                                )
+                            }
+                        }
                         Text(
                             text = profile.name.ifBlank { "Welcome" },
                             style = MaterialTheme.typography.titleMedium,
@@ -155,13 +170,13 @@ fun DashboardScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Compact manual update check button (up-arrow icon)
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(glass.glassSurface)
                             .border(1.dp, glass.glassBorder, CircleShape)
@@ -171,14 +186,14 @@ fun DashboardScreen(
                         Icon(
                             imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = "Check for updates",
-                            tint = colors.onBackground,
-                            modifier = Modifier.size(19.dp)
+                            tint = glass.coralBg,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     // Sleek Light / Dark mode toggle next to Profile Photo
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(glass.glassSurface)
                             .border(1.dp, glass.glassBorder, CircleShape)
@@ -189,7 +204,7 @@ fun DashboardScreen(
                             imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                             contentDescription = if (isDarkTheme) "Switch to Light mode" else "Switch to Dark mode",
                             tint = if (isDarkTheme) glass.coralBg else colors.onBackground,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     // Profile Photo replaces Settings gear icon — opens Profile & Settings

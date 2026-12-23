@@ -138,7 +138,9 @@ fun RoutinesScreen(
                     .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
                     .padding(4.dp)
             ) {
-                listOf(false to "Routines", true to "Modes").forEach { (isModeFlag, label) ->
+                val routineCount = remember(allItems) { allItems.count { !it.isMode } }
+                val modeCount = remember(allItems) { allItems.count { it.isMode } }
+                listOf(false to "Routines ($routineCount)", true to "Modes ($modeCount)").forEach { (isModeFlag, label) ->
                     val selected = showModes == isModeFlag
                     Box(
                         modifier = Modifier
