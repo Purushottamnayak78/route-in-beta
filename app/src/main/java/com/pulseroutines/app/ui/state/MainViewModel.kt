@@ -37,6 +37,13 @@ import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.SirenGenerator
 import com.pulseroutines.app.engine.StandaloneAudioPlayer
 import com.pulseroutines.app.engine.WallpaperHelper
+import com.pulseroutines.app.focusin.data.BlockAttemptEntity
+import com.pulseroutines.app.focusin.domain.BlockRule
+import com.pulseroutines.app.focusin.domain.FocusProtectionStatus
+import com.pulseroutines.app.focusin.domain.RuleMutationResult
+import com.pulseroutines.app.focusin.domain.ScheduleTimeEvaluator
+import com.pulseroutines.app.focusin.protection.FocusMonitorService
+import com.pulseroutines.app.focusin.protection.FocusPermissionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,6 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as PulseRoutinesApp
     private val repository = app.routineRepository
     private val vaultPrefs = app.vaultPreferences
+    private val focusRepo = app.focusRepository
 
     val themeMode: StateFlow<ThemeMode> = vaultPrefs.themeModeFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.BLACK)
@@ -62,6 +70,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val routines: StateFlow<List<Routine>> = repository.routinesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val focusRules: StateFlow<List<BlockRule>> = focusRepo.rulesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val focusAttempts: StateFlow<List<BlockAttemptEntity>> = focusRepo.recentAttemptsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val focusBlockedToday: StateFlow<Int> = focusRepo.observeBlockedCountToday(System.currentTimeMillis())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val _focusProtectionStatus = MutableStateFlow(FocusPermissionHelper.getStatus(app))
+    val focusProtectionStatus: StateFlow<FocusProtectionStatus> = _focusProtectionStatus.asStateFlow()
+
+    private val _screenTimeTodayMillis = MutableStateFlow(0L)
+    val screenTimeTodayMillis: StateFlow<Long> = _screenTimeTodayMillis.asStateFlow()
 
     val logs: StateFlow<List<ExecutionLogEntity>> = repository.logsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -111,13 +134,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() {
         _isDeviceAdminActive.value = DeviceControlHelper.isDeviceAdminActive(app)
+        _focusProtectionStatus.value = FocusPermissionHelper.getStatus(app)
         _recordings.value = MediaVaultRecorder.listRecordings(app)
         viewModelScope.launch(Dispatchers.IO) {
             _installedApps.value = DeviceControlHelper.getInstalledApps(app)
             _hardwareSensors.value = SensorMonitorService.listHardwareSensors(app)
             _connectedDevices.value = DeviceDiscoveryHelper.inspect(app)
+            _screenTimeTodayMillis.value = app.focusUsageHelper.getTotalScreenTimeTodayMillis()
             vaultPrefs.setHasWallpaperBackup(WallpaperHelper.hasBackup(app))
             SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
+            if (focusRepo.hasAnyActiveStrictLock()) {
+                FocusMonitorService.start(app)
+            }
+        }
+    }
+
+    fun saveFocusRule(rule: BlockRule, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val res = if (rule.id == 0L) focusRepo.createRule(rule) else focusRepo.updateRule(rule)
+            handleFocusMutation(res, onSuccess = {
+                _toast.value = if (rule.id == 0L) "Focus-in schedule saved" else "Schedule updated"
+                if (focusRepo.hasAnyActiveStrictLock()) FocusMonitorService.start(app)
+                onDone()
+            })
+        }
+    }
+
+    fun toggleFocusRule(ruleId: Long, enabled: Boolean) {
+        viewModelScope.launch {
+            val res = focusRepo.toggleRule(ruleId, enabled)
+            handleFocusMutation(res, onSuccess = {
+                if (enabled && focusRepo.hasAnyActiveStrictLock()) FocusMonitorService.start(app)
+            })
+        }
+    }
+
+    fun deleteFocusRule(rule: BlockRule) {
+        viewModelScope.launch {
+            val res = focusRepo.deleteRule(rule.id)
+            handleFocusMutation(res, onSuccess = {
+                _toast.value = "Deleted \"${rule.name}\""
+            })
+        }
+    }
+
+    private suspend fun handleFocusMutation(result: RuleMutationResult, onSuccess: suspend () -> Unit) {
+        when (result) {
+            is RuleMutationResult.Success -> onSuccess()
+            is RuleMutationResult.Locked -> {
+                val left = ScheduleTimeEvaluator.formatShortDuration(result.remainingMillis)
+                _toast.value = "Locked! \"${result.ruleName}\" cannot be changed ($left left)"
+            }
+            is RuleMutationResult.Invalid -> _toast.value = result.message
         }
     }
 

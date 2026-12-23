@@ -1,19 +1,22 @@
-## Route-in v4.2.0 — Minimal Stacked UI, Nested History, Theme & Colors Studio
+## Route-in v5.0.0 — Unified Route-in + Focus-in App Blocker, Dual Dashboards & New Icon
 
-### What's New
-- **Profile Photo Replaces Settings Button**: Your ringed circular **Profile Photo** now sits in the top-right corner of Home — tap it to open **Profile & Settings**.
-- **Minimal Stacked Settings Hub**: Clean frosted-glass stacked card groups with crisp `1dp` dividers and rounded colored icon badges:
-  - **Profile Hero Card** with glowing accent ring & tap-to-edit (with EXIF-fixed crop/rotate photo editor).
-  - **Performance & Screen Speed Card** with **Performance mode** toggle `(i)` and real **Screen speed (`Phone decides` | `Fastest` | `60 Hz`)** refresh-rate selector (for S24 Ultra 120Hz!).
-  - **Make it yours**: **Looks**, **Theme & colors**, **Text & feel** (font size, haptics, click sound), **History & undo**, **Software update** (manual + 3-day auto-check), and **Backup & restore**.
-  - **System & security**: **Permissions & access** (incl. Notification Access & Force-Lock Admin), **Lost Mode**, **Sensors & Private Vault** (open saved photos/videos/audio), **Setup guide**, **Privacy & security**, and bottom **Developer Card (`Purushottam Nayak`)**.
-- **History & Editing Moved Inside Settings**: Stacked minimalist undo list with curved undo arrows (`↺`), soft accent titles (`Routine → Off`), relative timestamps (`2m ago • tap to undo`), plus a clean **Runs** tab showing green check / coral warning indicators.
-- **Ultra-Clean 2-Tab Bottom Island**: Simplified to **`Home | Routines`** + standalone accent gradient **`+` FAB** with dynamic liquid-light shimmer.
-- **Theme & Colors Studio**: Full UI customization with live top preview card:
-  - **Theme**: `System` | `Light` | `Dark` | **`Black`** (true OLED `#000000`)
-  - **Changing screens**: `Fade` | `Slide` | `None`
-  - **Reduce motion** toggle
-  - **Your light presets**: `Ocean`, `Coral`, `Aurora`, `Emerald`, `Amber`, `Mono` (live gradient swatches recolor the whole app!)
-  - **Smooth or bands** ambient backdrop style (`Smooth` | `Bands` | `Off`)
-  - **Card corners** (`Soft` | `Balanced` | `Crisp`) and **Glass glow intensity** slider (`0–100%`)
-  - **Whole Looks** 1-tap presets (`Ocean Black`, `Coral Frosted Light`, `Aurora Glass Dark`, `Pure Mono OLED`)
+### Major Highlights
+- **FocusVault Integrated as `Focus-in` Tab**: All Digital Wellbeing time-based app blocking features are now built directly into Route-in under the sleek new 3rd pill tab: **`Home | Routines | Focus-in`** — matched 1:1 to Route-in's minimal stacked frosted-glass theme, dynamic accents, corners, and glow.
+- **2 Stacked Home Dashboards**:
+  - **Dashboard 1 — Route-in**: Automations hero, dotted progress bar, and 3-tile Bento grid (`Active`, `Triggers`, `Lost Mode`).
+  - **Dashboard 2 — Focus-in**: Live shield status badge, active strict-lock countdown, active locks, blocked attempts today, and screen time today (tap to jump straight to `Focus-in`).
+- **Context-Aware `+` FAB**: Tap `+` on `Home` or `Routines` to build an automation routine; tap `+` on `Focus-in` to create a time-based app block schedule.
+- **New Minimal Clock-Loop App Icon**: Updated launcher icon & in-app logo mark featuring the crisp black dotted circular ring, bold clockwise open arrow, and clock hands on a soft `#ECECEB` alabaster background.
+- **Full Focus-in Engine (100% Functional)**:
+  - **Time-based & overnight schedules** (e.g., `7:00 PM → 7:00 AM`, custom days of week, multi-app search picker).
+  - **Strict No-Bypass Mode**: Refuses disabling, editing, or deleting rules during an active strict window.
+  - **Anti-Uninstall & Settings Tamper Guard**: Unified Device Admin + Accessibility guard blocks uninstall prompts (Package Installer & Play Store) and protects Device Admin, Accessibility, Usage Access, Date & Time, and App Info (`Force stop` / `Clear data` / `Uninstall`) screens while a strict lock is active.
+  - **Monotonic Clock-Tamper Defense**: Anchors `elapsedRealtime` + boot count so rolling the system clock forward or backward cannot unlock a strict schedule.
+  - **UsageStats Fallback & Screen Time**: Live foreground countdown notification + UsageStats fallback blocker + total screen time today.
+  - **Safe Dual-Database Upgrade**: Focus-in runs in its own Room DB (`focus_in.db`) and DataStore (`focus_in_shield_prefs`), leaving your existing Route-in routines (`PulseDatabase` v3) completely untouched!
+- **Settings Permission Shortcuts**: Quick status & one-tap links for **Focus-in Accessibility Shield**, **Usage Access**, and **Overlay Shield** added under **Settings → Permissions & access**.
+- **Updated Repo Visuals & Docs**: Replaced all old v3 screenshots with fresh v5.0.0 UI previews and refreshed full documentation.
+
+### Honest Android OS Notes
+- **Anti-uninstall in Safe Mode**: Standard Android Device Admin + Accessibility guards block uninstall and tampering in normal mode. Preventing uninstall inside **Safe Mode** requires provisioning **Device Owner** via ADB (`setUninstallBlocked` + `DISALLOW_SAFE_BOOT`).
+- **Android 10+ silent toggles**: Android restricts silent background toggles for Wi-Fi (opens Wi-Fi panel on A10+), Mobile Data, and Location unless `WRITE_SECURE_SETTINGS` is granted via ADB.

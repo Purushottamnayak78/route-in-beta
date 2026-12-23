@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Route-in</string>
-    <string name="device_admin_label">Route-in Lock Screen</string>
-    <string name="device_admin_description">Allows your automated routines (such as Lost Phone SMS mode) to lock the screen immediately. No wipe or password-reset permissions are requested.</string>
+    <string name="device_admin_label">Route-in Lock &amp; Shield Guard</string>
+    <string name="device_admin_description">Allows Lost Mode routines to lock the screen immediately and prevents uninstalling Route-in while a strict Focus-in schedule is active. No wipe or password-reset permissions are requested.</string>
     <string name="channel_runner_name">Route-in Execution</string>
     <string name="channel_runner_desc">Shows progress when a routine is running, playing standalone audio, or monitoring active sensors.</string>
     <string name="channel_alert_name">Route-in Alerts</string>
     <string name="channel_alert_desc">Update alerts, Lost Mode status, and routine notifications.</string>
+    <string name="channel_focus_name">Focus-in Shield</string>
+    <string name="channel_focus_desc">Shows live countdown while a strict Focus-in app block schedule is active.</string>
+    <string name="accessibility_service_label">Focus-in App Blocker &amp; Guard</string>
+    <string name="accessibility_service_description">Detects blocked apps during your scheduled Focus-in windows and prevents bypassing or uninstalling Route-in while a strict lock is active. No personal content leaves your phone.</string>
 </resources>

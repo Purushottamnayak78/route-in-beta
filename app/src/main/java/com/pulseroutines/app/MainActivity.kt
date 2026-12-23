@@ -68,7 +68,11 @@ import com.pulseroutines.app.ui.components.LocalMotionConfig
 import com.pulseroutines.app.ui.components.MotionConfig
 import com.pulseroutines.app.ui.components.ProfilePhotoEditorDialog
 import com.pulseroutines.app.ui.components.RoutineEditorSheet
+import com.pulseroutines.app.focusin.domain.BlockRule
+import com.pulseroutines.app.focusin.protection.FocusPermissionHelper
 import com.pulseroutines.app.ui.screens.DashboardScreen
+import com.pulseroutines.app.ui.screens.FocusInScreen
+import com.pulseroutines.app.ui.screens.FocusRuleEditorSheet
 import com.pulseroutines.app.ui.screens.HistoryScreen
 import com.pulseroutines.app.ui.screens.LostModeScreen
 import com.pulseroutines.app.ui.screens.OnboardingScreen
@@ -77,6 +81,7 @@ import com.pulseroutines.app.ui.screens.SettingsScreen
 import com.pulseroutines.app.ui.screens.ThemeColorsScreen
 import com.pulseroutines.app.ui.state.MainViewModel
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -171,6 +176,11 @@ private fun RouteInRoot(
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val allItems by viewModel.routines.collectAsStateWithLifecycle()
+    val focusRules by viewModel.focusRules.collectAsStateWithLifecycle()
+    val focusAttempts by viewModel.focusAttempts.collectAsStateWithLifecycle()
+    val focusBlockedToday by viewModel.focusBlockedToday.collectAsStateWithLifecycle()
+    val focusProtectionStatus by viewModel.focusProtectionStatus.collectAsStateWithLifecycle()
+    val screenTimeTodayMillis by viewModel.screenTimeTodayMillis.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
     val changeHistory by viewModel.changeHistory.collectAsStateWithLifecycle()
     val lostProfile by viewModel.lostProfile.collectAsStateWithLifecycle()
@@ -186,8 +196,8 @@ private fun RouteInRoot(
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
 
-    // Minimal 2-tab HorizontalPager: Home | Routines (History lives inside Settings!)
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    // Unified 3-tab HorizontalPager: Home | Routines | Focus-in
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     var scrollSignal by remember { mutableFloatStateOf(0f) }
     var overlay by remember { mutableStateOf(OverlayRoute.NONE) }
     var forceOnboarding by remember { mutableStateOf(false) }
@@ -195,6 +205,17 @@ private fun RouteInRoot(
     var showEditor by remember { mutableStateOf(false) }
     var editorDefaultIsMode by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<Routine?>(null) }
+
+    var showFocusEditor by remember { mutableStateOf(false) }
+    var editingFocusRule by remember { mutableStateOf<BlockRule?>(null) }
+
+    var liveNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            liveNowMs = System.currentTimeMillis()
+            delay(5000L)
+        }
+    }
 
     LaunchedEffect(openSettingsTrigger) {
         if (openSettingsTrigger) {
@@ -262,17 +283,7 @@ private fun RouteInRoot(
     }
 
     val launchDeviceAdmin: () -> Unit = {
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-            putExtra(
-                DevicePolicyManager.EXTRA_DEVICE_ADMIN,
-                DeviceControlHelper.deviceAdminComponent(context)
-            )
-            putExtra(
-                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Allows Lost Mode routines to lock the screen immediately."
-            )
-        }
-        runCatching { context.startActivity(intent) }
+        runCatching { context.startActivity(FocusPermissionHelper.deviceAdminIntent(context)) }
     }
 
     val permStatusMap = remember(connectedDevices, isAdmin) {
@@ -364,9 +375,14 @@ private fun RouteInRoot(
                                             hardwareSensorCount = hardwareSensors.size,
                                             runLogCount = logs.size,
                                             hasWallpaperBackup = hasBackup,
+                                            focusRules = focusRules,
+                                            focusBlockedToday = focusBlockedToday,
+                                            focusScreenTimeMillis = screenTimeTodayMillis,
+                                            focusProtectionStatus = focusProtectionStatus,
                                             onScrollChanged = { scrollSignal = it },
                                             onOpenSettings = { overlay = OverlayRoute.SETTINGS },
                                             onOpenRoutines = { scope.launch { pagerState.animateScrollToPage(1) } },
+                                            onOpenFocusIn = { scope.launch { pagerState.animateScrollToPage(2) } },
                                             onOpenHistory = { overlay = OverlayRoute.HISTORY },
                                             onOpenLostMode = { overlay = OverlayRoute.LOST_MODE },
                                             onStopAll = viewModel::stopAllAudioAndSiren,
@@ -380,7 +396,7 @@ private fun RouteInRoot(
                                             }
                                         )
 
-                                        else -> RoutinesScreen(
+                                        1 -> RoutinesScreen(
                                             allItems = allItems,
                                             onScrollChanged = { scrollSignal = it },
                                             onCreateNew = { isMode ->
@@ -402,6 +418,30 @@ private fun RouteInRoot(
                                             onRunNow = viewModel::runRoutineNow,
                                             onDelete = viewModel::deleteRoutine
                                         )
+
+                                        else -> FocusInScreen(
+                                            rules = focusRules,
+                                            attempts = focusAttempts,
+                                            blockedTodayCount = focusBlockedToday,
+                                            screenTimeTodayMillis = screenTimeTodayMillis,
+                                            protectionStatus = focusProtectionStatus,
+                                            nowMillis = liveNowMs,
+                                            onScrollChanged = { scrollSignal = it },
+                                            onToggleRule = viewModel::toggleFocusRule,
+                                            onEditRule = { rule ->
+                                                editingFocusRule = rule
+                                                showFocusEditor = true
+                                            },
+                                            onDeleteRule = viewModel::deleteFocusRule,
+                                            onCreateRule = {
+                                                editingFocusRule = null
+                                                showFocusEditor = true
+                                            },
+                                            onOpenAccessibility = { runCatching { context.startActivity(FocusPermissionHelper.accessibilitySettingsIntent()) } },
+                                            onOpenDeviceAdmin = launchDeviceAdmin,
+                                            onOpenUsageAccess = { runCatching { context.startActivity(FocusPermissionHelper.usageAccessIntent()) } },
+                                            onOpenOverlay = { runCatching { context.startActivity(FocusPermissionHelper.overlaySettingsIntent(context)) } }
+                                        )
                                     }
                                 }
                             }
@@ -414,9 +454,14 @@ private fun RouteInRoot(
                                     scope.launch { pagerState.animateScrollToPage(page) }
                                 },
                                 onCreateClick = {
-                                    editorDefaultIsMode = false
-                                    editingItem = null
-                                    showEditor = true
+                                    if (pagerState.currentPage == 2) {
+                                        editingFocusRule = null
+                                        showFocusEditor = true
+                                    } else {
+                                        editorDefaultIsMode = false
+                                        editingItem = null
+                                        showEditor = true
+                                    }
                                 },
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
@@ -520,6 +565,23 @@ private fun RouteInRoot(
                 viewModel.saveRoutine(item) {
                     showEditor = false
                     editingItem = null
+                }
+            }
+        )
+    }
+
+    if (showFocusEditor) {
+        FocusRuleEditorSheet(
+            initial = editingFocusRule,
+            installedApps = installedApps,
+            onDismiss = {
+                showFocusEditor = false
+                editingFocusRule = null
+            },
+            onSave = { rule ->
+                viewModel.saveFocusRule(rule) {
+                    showFocusEditor = false
+                    editingFocusRule = null
                 }
             }
         )

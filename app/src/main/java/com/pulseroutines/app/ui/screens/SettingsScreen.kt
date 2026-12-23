@@ -76,6 +76,7 @@ import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.domain.model.VaultRecording
 import com.pulseroutines.app.engine.DeviceControlHelper
+import com.pulseroutines.app.focusin.protection.FocusPermissionHelper
 import com.pulseroutines.app.ui.components.GradientBorderChip
 import com.pulseroutines.app.ui.components.InfoTooltipButton
 import com.pulseroutines.app.ui.components.MinimalTopBar
@@ -143,6 +144,8 @@ fun SettingsScreen(
     var expandUpdates by remember { mutableStateOf(false) }
     var expandSensorsVault by remember { mutableStateOf(false) }
     var expandPrivacy by remember { mutableStateOf(false) }
+
+    val focusStatus = remember(expandPermissions) { FocusPermissionHelper.getStatus(ctx) }
 
     var draftName by remember { mutableStateOf(userProfile.name) }
     var draftBio by remember { mutableStateOf(userProfile.bio) }
@@ -529,7 +532,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.NotificationsActive,
                         iconBg = if (notifEnabled) Color(0xFF16A34A) else Color(0xFFEA580C),
                         title = "Permissions & access",
-                        subtitle = "Notifications ${if (notifEnabled) "ON" else "OFF"} • Admin ${if (isDeviceAdminActive) "ON" else "OFF"}",
+                        subtitle = "Notif ${if (notifEnabled) "ON" else "OFF"} • Admin ${if (isDeviceAdminActive) "ON" else "OFF"} • Shield ${if (focusStatus.hasAccessibilityEnabled) "ON" else "OFF"}",
                         onClick = { expandPermissions = !expandPermissions }
                     )
                     AnimatedVisibility(visible = expandPermissions) {
@@ -554,7 +557,28 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isDeviceAdminActive) "Force-Lock Admin Active" else "Enable Force-Lock Admin")
+                                Text(if (isDeviceAdminActive) "Force-Lock & Uninstall Guard: ON" else "Enable Force-Lock & Uninstall Guard")
+                            }
+                            OutlinedButton(
+                                onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.accessibilitySettingsIntent()) } },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (focusStatus.hasAccessibilityEnabled) "Focus-in Accessibility Shield: ON" else "Enable Focus-in Accessibility Shield")
+                            }
+                            OutlinedButton(
+                                onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.usageAccessIntent()) } },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (focusStatus.hasUsageAccess) "Focus-in Usage Access: ON" else "Enable Focus-in Usage Access")
+                            }
+                            OutlinedButton(
+                                onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.overlaySettingsIntent(ctx)) } },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (focusStatus.hasOverlayPermission) "Focus-in Overlay Shield: ON" else "Enable Focus-in Overlay Shield")
                             }
                         }
                     }

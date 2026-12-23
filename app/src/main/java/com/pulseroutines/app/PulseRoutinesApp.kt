@@ -10,6 +10,11 @@ import com.pulseroutines.app.data.repository.RoutineRepository
 import com.pulseroutines.app.engine.AutoUpdateJobService
 import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.engine.SensorMonitorService
+import com.pulseroutines.app.focusin.data.FocusDatabase
+import com.pulseroutines.app.focusin.data.FocusRepository
+import com.pulseroutines.app.focusin.data.FocusUsageHelper
+import com.pulseroutines.app.focusin.data.ShieldPreferences
+import com.pulseroutines.app.focusin.protection.FocusMonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +34,18 @@ class PulseRoutinesApp : Application() {
     lateinit var routineRepository: RoutineRepository
         private set
 
+    lateinit var focusDatabase: FocusDatabase
+        private set
+
+    lateinit var shieldPreferences: ShieldPreferences
+        private set
+
+    lateinit var focusRepository: FocusRepository
+        private set
+
+    lateinit var focusUsageHelper: FocusUsageHelper
+        private set
+
     override fun onCreate() {
         super.onCreate()
         database = PulseDatabase.getInstance(this)
@@ -38,6 +55,17 @@ class PulseRoutinesApp : Application() {
             logDao = database.logDao(),
             historyDao = database.changeHistoryDao()
         )
+
+        focusDatabase = FocusDatabase.getInstance(this)
+        shieldPreferences = ShieldPreferences(this)
+        focusRepository = FocusRepository(
+            context = this,
+            ruleDao = focusDatabase.ruleDao(),
+            attemptDao = focusDatabase.attemptDao(),
+            preferences = shieldPreferences
+        )
+        focusUsageHelper = FocusUsageHelper(this)
+
         createNotificationChannels()
         DeviceControlHelper.registerTorchCallback(this)
 
@@ -48,6 +76,9 @@ class PulseRoutinesApp : Application() {
             )
             val settings = vaultPreferences.appSettingsFlow.first()
             AutoUpdateJobService.syncSchedule(this@PulseRoutinesApp, settings.autoCheckUpdatesEnabled)
+            if (focusRepository.hasAnyActiveStrictLock()) {
+                FocusMonitorService.start(this@PulseRoutinesApp)
+            }
         }
     }
 
@@ -68,12 +99,22 @@ class PulseRoutinesApp : Application() {
         ).apply {
             description = getString(R.string.channel_alert_desc)
         }
+        val focus = NotificationChannel(
+            FOCUS_CHANNEL_ID,
+            getString(R.string.channel_focus_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.channel_focus_desc)
+            setShowBadge(false)
+        }
         manager.createNotificationChannel(runner)
         manager.createNotificationChannel(alerts)
+        manager.createNotificationChannel(focus)
     }
 
     companion object {
         const val RUNNER_CHANNEL_ID = "pulse_runner_channel"
         const val ALERT_CHANNEL_ID = "pulse_alert_channel"
+        const val FOCUS_CHANNEL_ID = "focus_in_shield_channel"
     }
 }

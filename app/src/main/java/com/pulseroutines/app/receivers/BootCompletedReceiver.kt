@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.Intent
 import com.pulseroutines.app.LostModeActivity
 import com.pulseroutines.app.PulseRoutinesApp
+import com.pulseroutines.app.focusin.protection.FocusMonitorService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED &&
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
         val pendingResult = goAsync()
@@ -19,6 +21,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
             try {
                 if (app.vaultPreferences.isLostModeActiveFlow.first()) {
                     app.startActivity(LostModeActivity.createIntent(app))
+                }
+                if (app.focusRepository.hasAnyActiveStrictLock()) {
+                    FocusMonitorService.start(app)
                 }
             } finally {
                 pendingResult.finish()

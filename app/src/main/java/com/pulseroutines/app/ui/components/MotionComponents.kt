@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -444,38 +445,27 @@ fun RouteInLogoMark(
     modifier: Modifier = Modifier,
     size: Dp = 64.dp,
     animated: Boolean = true,
-    petalColor: Color = Color(0xFFF5F3EF),
+    petalColor: Color = Color(0xFF141413),
     coreColor: Color = LocalGlassPalette.current.coralBg,
-    backgroundColor: Color = Color(0xFF141413)
+    backgroundColor: Color = Color(0xFFECECEB)
 ) {
     val motion = LocalMotionConfig.current
     val shouldAnimate = animated && !motion.batterySaver
 
     val rotation: Float
-    val pulse: Float
     if (shouldAnimate) {
         val infinite = rememberInfiniteTransition(label = "routeInLogo")
         rotation = infinite.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 18000, easing = LinearEasing),
+                animation = tween(durationMillis = 22000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "logoRotate"
         ).value
-        pulse = infinite.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.06f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "logoPulse"
-        ).value
     } else {
         rotation = 0f
-        pulse = 1f
     }
 
     Box(
@@ -483,37 +473,59 @@ fun RouteInLogoMark(
             .size(size)
             .clip(RoundedCornerShape(size * 0.28f))
             .background(backgroundColor)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(size * 0.28f)),
+            .border(1.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(size * 0.28f)),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size * 0.72f)) {
+        Canvas(modifier = Modifier.size(size * 0.78f)) {
             val cx = this.size.width / 2f
             val cy = this.size.height / 2f
-            val petalW = this.size.minDimension * 0.22f
-            val petalH = this.size.minDimension * 0.44f
-            val offsetDist = this.size.minDimension * 0.19f
+            val outerR = this.size.minDimension * 0.44f
+            val innerR = this.size.minDimension * 0.30f
+            val strokeW = (this.size.minDimension * 0.068f).coerceAtLeast(1.8f)
 
+            // Dotted outer ring
             rotate(degrees = rotation, pivot = Offset(cx, cy)) {
-                for (i in 0 until 6) {
-                    rotate(degrees = i * 60f, pivot = Offset(cx, cy)) {
-                        drawRoundRect(
-                            color = petalColor,
-                            topLeft = Offset(cx - petalW / 2f, cy - offsetDist - petalH / 2f),
-                            size = Size(petalW, petalH),
-                            cornerRadius = CornerRadius(petalW / 2f, petalW / 2f)
-                        )
-                    }
+                val dots = 24
+                for (i in 0 until dots) {
+                    val angle = Math.toRadians((i * (360.0 / dots)))
+                    val dx = cx + outerR * kotlin.math.cos(angle).toFloat()
+                    val dy = cy + outerR * kotlin.math.sin(angle).toFloat()
+                    drawCircle(
+                        color = if (i == 0 && animated) coreColor else petalColor,
+                        radius = strokeW * 0.46f,
+                        center = Offset(dx, dy)
+                    )
                 }
             }
-            drawCircle(
-                color = backgroundColor,
-                radius = this.size.minDimension * 0.17f * pulse,
-                center = Offset(cx, cy)
+
+            // Bold clockwise inner arc
+            drawArc(
+                color = petalColor,
+                startAngle = 25f,
+                sweepAngle = 310f,
+                useCenter = false,
+                topLeft = Offset(cx - innerR, cy - innerR),
+                size = Size(innerR * 2f, innerR * 2f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = strokeW,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
             )
-            drawCircle(
-                color = coreColor,
-                radius = this.size.minDimension * 0.12f * pulse,
-                center = Offset(cx, cy)
+
+            // Clock hands inside
+            drawLine(
+                color = petalColor,
+                start = Offset(cx - innerR * 0.34f, cy - innerR * 0.08f),
+                end = Offset(cx, cy + innerR * 0.14f),
+                strokeWidth = strokeW,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+            drawLine(
+                color = petalColor,
+                start = Offset(cx, cy + innerR * 0.14f),
+                end = Offset(cx + innerR * 0.44f, cy - innerR * 0.18f),
+                strokeWidth = strokeW,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
             )
         }
     }
@@ -585,10 +597,11 @@ data class FloatingTab(
     val icon: ImageVector
 )
 
-/** Minimal 2-tab floating island (History moved cleanly inside Settings!) */
+/** Unified 3-tab floating island: Home | Routines | Focus-in */
 val MainNavTabs = listOf(
     FloatingTab("home", "Home", Icons.Rounded.Home),
-    FloatingTab("routines", "Routines", Icons.Rounded.Tune)
+    FloatingTab("routines", "Routines", Icons.Rounded.Tune),
+    FloatingTab("focus", "Focus-in", Icons.Rounded.Shield)
 )
 
 @Composable

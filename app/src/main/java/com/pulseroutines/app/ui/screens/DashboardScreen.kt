@@ -52,15 +52,22 @@ import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.ui.components.FrostedGlassCard
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Shield
+import com.pulseroutines.app.focusin.domain.BlockRule
+import com.pulseroutines.app.focusin.domain.FocusProtectionStatus
+import com.pulseroutines.app.focusin.domain.ScheduleTimeEvaluator
 import com.pulseroutines.app.ui.components.ProfileAvatar
 import com.pulseroutines.app.ui.components.RouteInLogoMark
+import com.pulseroutines.app.ui.components.StackedDivider
+import com.pulseroutines.app.ui.components.StackedGroupCard
 import com.pulseroutines.app.ui.components.bouncyClick
 import com.pulseroutines.app.ui.theme.LocalGlassPalette
 
 /**
- * Editorial frosted-glass Route-in Home dashboard:
- * profile greeting header, top-right Settings gear button, oversized hero figure,
- * dotted ruler, signature 3-tile Ink Black / Coral / Warm Cream Bento grid, and bouncy cards.
+ * Unified Home screen displaying 2 crisp stacked dashboards:
+ * 1) Route-in (Automation hero, dotted ruler, Bento grid & active rules)
+ * 2) Focus-in (Digital Wellbeing blocker, strict-lock countdown, blocked today & screen time)
  */
 @Composable
 fun DashboardScreen(
@@ -69,9 +76,14 @@ fun DashboardScreen(
     hardwareSensorCount: Int,
     runLogCount: Int,
     hasWallpaperBackup: Boolean,
+    focusRules: List<BlockRule> = emptyList(),
+    focusBlockedToday: Int = 0,
+    focusScreenTimeMillis: Long = 0L,
+    focusProtectionStatus: FocusProtectionStatus = FocusProtectionStatus(),
     onScrollChanged: (Float) -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenRoutines: () -> Unit,
+    onOpenFocusIn: () -> Unit = {},
     onOpenHistory: () -> Unit,
     onOpenLostMode: () -> Unit,
     onStopAll: () -> Unit,
@@ -98,6 +110,9 @@ fun DashboardScreen(
         animationSpec = tween(550),
         label = "heroCount"
     )
+    val nowMs = System.currentTimeMillis()
+    val activeFocusCount = focusRules.count { ScheduleTimeEvaluator.isActive(it, nowMs) }
+    val strictUnlockMs = ScheduleTimeEvaluator.getLatestActiveStrictUnlockMillis(focusRules, nowMs)
 
     LazyColumn(
         state = listState,
@@ -358,6 +373,83 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = glass.warmCreamFg.copy(alpha = 0.72f)
                         )
+                    }
+                }
+            }
+        }
+
+        // Dashboard 2: Stacked Focus-in Digital Wellbeing & App Blocker card
+        item {
+            StackedGroupCard(modifier = Modifier.bouncyClick(scaleDown = 0.985f, onClick = onOpenFocusIn)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(if (strictUnlockMs != null) glass.coralBg else glass.inkTileBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (strictUnlockMs != null) Icons.Rounded.Lock else Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = if (strictUnlockMs != null) glass.coralFg else glass.inkTileFg,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Focus-in Dashboard",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text = when {
+                                strictUnlockMs != null -> "Locked • ${ScheduleTimeEvaluator.formatShortDuration(strictUnlockMs - nowMs)} left"
+                                focusProtectionStatus.isCoreProtectionReady -> "Shield armed • Anti-uninstall active"
+                                else -> "Tap to enable app blocker & guard"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (strictUnlockMs != null) glass.coralBg else colors.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "Open",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = glass.coralBg
+                    )
+                }
+
+                StackedDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("$activeFocusCount / ${focusRules.size}", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                        Text("Active locks", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("$focusBlockedToday", style = MaterialTheme.typography.titleLarge, color = glass.coralBg)
+                        Text("Blocked today", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (focusProtectionStatus.hasUsageAccess) {
+                                ScheduleTimeEvaluator.formatShortDuration(focusScreenTimeMillis)
+                            } else "—",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.onSurface
+                        )
+                        Text("Screen time", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
                 }
             }
