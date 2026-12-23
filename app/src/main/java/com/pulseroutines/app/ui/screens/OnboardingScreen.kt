@@ -1,9 +1,17 @@
 package com.pulseroutines.app.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,20 +40,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatterySaver
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material.icons.rounded.SimCard
-import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,31 +63,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pulseroutines.app.domain.model.AppSettingsPrefs
 import com.pulseroutines.app.domain.model.PerformanceMode
 import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.ui.components.FrostedBackdrop
-import com.pulseroutines.app.ui.components.FrostedGlassCard
 import com.pulseroutines.app.ui.components.ProfileAvatar
 import com.pulseroutines.app.ui.components.RouteInLogoMark
+import com.pulseroutines.app.ui.components.StackedDivider
+import com.pulseroutines.app.ui.components.StackedGroupCard
 import com.pulseroutines.app.ui.components.bouncyClick
 import com.pulseroutines.app.ui.theme.LocalGlassPalette
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.absoluteValue
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Futuristic 4-step animated initial setup guide & profile creator for Route-in.
- * 1. Welcome & Route-in identity
- * 2. Profile creation with EXIF-fixed cropper
- * 3. Permissions checklist (Runtime + Device Admin)
- * 4. Theme, Motion Feel (Performance vs Battery Saver), Haptics & Click Sound
+ * Refreshed 5-step Motion-Graphics Initial Setup Walkthrough for Route-in + Focus-in.
+ * Features continuous orbiting ambient geometry, flowing page-synced ribbons, spring-physics
+ * hero choreography, live mini theme preview, and clear step-by-step guidance.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -108,189 +117,247 @@ fun OnboardingScreen(
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 4 })
+    val pagerState = rememberPagerState(pageCount = { 5 })
+    val scrollProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction
 
     var name by remember(userProfile.name) { mutableStateOf(userProfile.name) }
     var bio by remember(userProfile.bio) { mutableStateOf(userProfile.bio) }
     var contact by remember(userProfile.emailOrPhone) { mutableStateOf(userProfile.emailOrPhone) }
 
-    FrostedBackdrop(parallaxFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            // Top bar: brand pill + Skip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(glass.glassSurface)
-                        .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RouteInLogoMark(size = 22.dp, animated = false)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Route-in Setup", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                }
+    val motion = rememberInfiniteTransition(label = "onboardingMotion")
+    val phase by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase"
+    )
+    val pulse by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulse"
+    )
 
-                TextButton(
-                    onClick = {
-                        onSaveProfile(userProfile.copy(name = name, bio = bio, emailOrPhone = contact))
-                        onComplete()
+    FrostedBackdrop(parallaxFraction = scrollProgress) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Continuous motion-graphics ribbon + orbiting particles behind pages
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+
+                // Flowing sine energy ribbon morphing smoothly between pages
+                val ribbon = Path().apply {
+                    val baseY = h * (0.28f + 0.04f * sin(scrollProgress * 1.4f))
+                    moveTo(0f, baseY)
+                    val steps = 40
+                    for (i in 1..steps) {
+                        val x = w * i / steps
+                        val y = baseY + sin(phase + i * 0.24f + scrollProgress * 1.8f) * 34f
+                        lineTo(x, y)
                     }
-                ) {
-                    Text("Skip", color = colors.onSurfaceVariant)
+                }
+                drawPath(
+                    path = ribbon,
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            glass.coralBg.copy(alpha = 0.20f),
+                            colors.primary.copy(alpha = 0.16f),
+                            Color.Transparent
+                        )
+                    ),
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Orbiting subtle glowing nodes
+                for (i in 0 until 6) {
+                    val angle = phase * (if (i % 2 == 0) 1f else -0.8f) + i * 1.05f + scrollProgress * 0.9f
+                    val rx = w * (0.28f + (i % 3) * 0.12f)
+                    val ry = h * (0.14f + (i % 2) * 0.18f)
+                    val cx = w * 0.5f + cos(angle) * rx
+                    val cy = h * 0.34f + sin(angle) * ry
+                    drawCircle(
+                        color = (if (i % 2 == 0) glass.coralBg else colors.primary).copy(alpha = 0.18f + 0.10f * pulse),
+                        radius = (5f + (i % 3) * 3f).dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
                 }
             }
 
-            // Animated horizontal pager
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) { page ->
-                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-                val alpha = (1f - pageOffset * 0.45f).coerceIn(0.45f, 1f)
-                val scale = (1f - pageOffset * 0.08f).coerceIn(0.88f, 1f)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            this.alpha = alpha
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = (page - pagerState.currentPage - pagerState.currentPageOffsetFraction) * 32f
-                        }
-                        .padding(horizontal = 20.dp)
-                ) {
-                    when (page) {
-                        0 -> WelcomeStep()
-                        1 -> ProfileStep(
-                            photoPath = userProfile.photoPath,
-                            name = name,
-                            bio = bio,
-                            contact = contact,
-                            onNameChange = { name = it },
-                            onBioChange = { bio = it },
-                            onContactChange = { contact = it },
-                            onPickPhoto = onPickProfilePhoto
-                        )
-                        2 -> PermissionsStep(
-                            isDeviceAdminActive = isDeviceAdminActive,
-                            granted = permissionsGrantedMap,
-                            onRequestAll = onRequestAllPermissions,
-                            onEnableAdmin = onEnableDeviceAdmin
-                        )
-                        else -> FeelStep(
-                            settings = settings,
-                            onSelectTheme = onSelectTheme,
-                            onSelectPerformanceMode = onSelectPerformanceMode,
-                            onToggleHaptics = onToggleHaptics,
-                            onToggleClickSound = onToggleClickSound
-                        )
-                    }
-                }
-            }
-
-            // Bottom progress indicator + navigation buttons
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
+                // Top bar: brand pill + animated step label + Skip
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    repeat(4) { idx ->
-                        val active = pagerState.currentPage == idx
-                        val width by animateDpAsState(
-                            targetValue = if (active) 28.dp else 8.dp,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                            label = "dotW"
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(glass.glassSurface)
+                            .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RouteInLogoMark(size = 22.dp, animated = true)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Step ${pagerState.currentPage + 1} of 5",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurface
                         )
-                        val color by animateColorAsState(
-                            targetValue = if (active) glass.coralBg else colors.outline,
-                            label = "dotColor"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(width)
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(color)
-                        )
+                    }
+
+                    TextButton(
+                        onClick = {
+                            onSaveProfile(userProfile.copy(name = name, bio = bio, emailOrPhone = contact))
+                            onComplete()
+                        }
+                    ) {
+                        Text("Skip", color = colors.onSurfaceVariant)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                // Morphing 3D-feel HorizontalPager
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { page ->
+                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                    val signed = (page - pagerState.currentPage - pagerState.currentPageOffsetFraction)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = (1f - pageOffset * 0.55f).coerceIn(0.35f, 1f)
+                                val scale = (1f - pageOffset * 0.10f).coerceIn(0.86f, 1f)
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = signed * 48f
+                                rotationY = signed * -6f
+                            }
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        when (page) {
+                            0 -> MotionWelcomeStep(phase, pulse)
+                            1 -> MotionProfileStep(
+                                photoPath = userProfile.photoPath,
+                                name = name,
+                                bio = bio,
+                                contact = contact,
+                                pulse = pulse,
+                                onNameChange = { name = it },
+                                onBioChange = { bio = it },
+                                onContactChange = { contact = it },
+                                onPickPhoto = onPickProfilePhoto
+                            )
+                            2 -> MotionPermissionsStep(
+                                isDeviceAdminActive = isDeviceAdminActive,
+                                granted = permissionsGrantedMap,
+                                onRequestAll = onRequestAllPermissions,
+                                onEnableAdmin = onEnableDeviceAdmin
+                            )
+                            3 -> MotionThemeFeelStep(
+                                settings = settings,
+                                onSelectTheme = onSelectTheme,
+                                onSelectPerformanceMode = onSelectPerformanceMode,
+                                onToggleHaptics = onToggleHaptics,
+                                onToggleClickSound = onToggleClickSound
+                            )
+                            else -> MotionReadyStep(pulse = pulse, name = name)
+                        }
+                    }
+                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Bottom elastic progress dots + Next / Launch buttons
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (pagerState.currentPage > 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(glass.glassSurface)
-                                .border(1.dp, glass.glassBorder, CircleShape)
-                                .bouncyClick {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.onSurface)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        repeat(5) { idx ->
+                            val active = pagerState.currentPage == idx
+                            val width by animateDpAsState(
+                                targetValue = if (active) 30.dp else 8.dp,
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                                label = "dotW"
+                            )
+                            val color by animateColorAsState(
+                                targetValue = if (active) glass.coralBg else colors.outline.copy(alpha = 0.5f),
+                                label = "dotColor"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .height(8.dp)
+                                    .width(width)
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(color)
+                            )
                         }
                     }
 
-                    val isLast = pagerState.currentPage == 3
-                    Button(
-                        onClick = {
-                            if (pagerState.currentPage == 1) {
-                                onSaveProfile(userProfile.copy(name = name, bio = bio, emailOrPhone = contact))
-                            }
-                            if (isLast) {
-                                onSaveProfile(userProfile.copy(name = name, bio = bio, emailOrPhone = contact))
-                                onComplete()
-                            } else {
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                            }
-                        },
-                        shape = RoundedCornerShape(99.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isLast) glass.coralBg else glass.inkTileBg,
-                            contentColor = if (isLast) glass.coralFg else glass.inkTileFg
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isLast) "Launch Route-in" else "Continue",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = if (isLast) Icons.Rounded.AutoAwesome else Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        if (pagerState.currentPage > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(glass.glassSurface)
+                                    .border(1.dp, glass.glassBorder, CircleShape)
+                                    .bouncyClick { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.onSurface)
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                if (pagerState.currentPage == 1) {
+                                    onSaveProfile(userProfile.copy(name = name, bio = bio, emailOrPhone = contact))
+                                }
+                                if (pagerState.currentPage < 4) {
+                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                } else {
+                                    onSaveProfile(userProfile.copy(name = name, bio = bio, emailOrPhone = contact))
+                                    onComplete()
+                                }
+                            },
+                            shape = RoundedCornerShape(99.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = glass.coralBg, contentColor = glass.coralFg),
+                            modifier = Modifier.weight(1f).height(54.dp)
+                        ) {
+                            Text(
+                                text = when (pagerState.currentPage) {
+                                    0 -> "Start walkthrough"
+                                    4 -> "Launch Route-in"
+                                    else -> "Continue"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                imageVector = if (pagerState.currentPage == 4) Icons.Rounded.RocketLaunch else Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -299,78 +366,88 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun WelcomeStep() {
+private fun MotionWelcomeStep(phase: Float, pulse: Float) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        RouteInLogoMark(size = 104.dp, animated = true)
-        Spacer(modifier = Modifier.height(26.dp))
+        Box(modifier = Modifier.size(220.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(glass.coralBg.copy(alpha = 0.08f + 0.06f * pulse), radius = 104.dp.toPx() * (0.94f + 0.06f * pulse), center = c)
+                drawCircle(
+                    color = glass.coralBg.copy(alpha = 0.30f),
+                    radius = 84.dp.toPx(),
+                    center = c,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+                drawCircle(
+                    color = colors.primary.copy(alpha = 0.25f),
+                    radius = 66.dp.toPx(),
+                    center = c,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+            }
+            RouteInLogoMark(size = 86.dp, animated = true)
+
+            // Floating feature chips orbiting hero emblem
+            FloatingHeroPill(
+                label = "IF → THEN",
+                modifier = Modifier.offset {
+                    IntOffset((sin(phase) * 14).roundToInt() - 190, (cos(phase) * 10).roundToInt() - 140)
+                }
+            )
+            FloatingHeroPill(
+                label = "Focus-in",
+                modifier = Modifier.offset {
+                    IntOffset((cos(phase + 1.5f) * 14).roundToInt() + 185, (sin(phase + 1.5f) * 12).roundToInt() + 125)
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
         Text(
-            text = "Welcome to\nRoute-in",
-            style = MaterialTheme.typography.headlineLarge,
+            text = "Meet Route-in",
+            style = MaterialTheme.typography.displayLarge,
+            fontWeight = FontWeight.Bold,
             color = colors.onBackground,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Your phone, effortlessly automated. Private, local-first, and tuned for 120Hz fluidity.",
+            text = "Automate everything with multi-sensor routines & lock distractions with strict Focus-in schedules — all in one sleek suite.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-
-        FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
-            FeatureRow(Icons.Rounded.AutoAwesome, "Boolean IF → THEN Logic", "Combine conditions with AND / OR chains (A AND B OR C) plus unlimited actions.")
-            Spacer(modifier = Modifier.height(12.dp))
-            FeatureRow(Icons.Rounded.Bluetooth, "Real Device Pickers", "Fetches your actual paired Bluetooth devices, dual-SIM cards, Wi-Fi & Android Auto.")
-            Spacer(modifier = Modifier.height(12.dp))
-            FeatureRow(Icons.Rounded.Security, "Encrypted & Local-First", "Profiles, contacts & SMS secrets stay inside Android Keystore AES-256-GCM.")
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "4 quick steps • takes under 30 seconds",
-            style = MaterialTheme.typography.labelSmall,
-            color = glass.coralBg
+            textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-private fun FeatureRow(icon: ImageVector, title: String, subtitle: String) {
+private fun FloatingHeroPill(label: String, modifier: Modifier = Modifier) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.Top) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(glass.coralBg.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = null, tint = glass.coralBg, modifier = Modifier.size(19.dp))
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(99.dp))
+            .background(glass.glassSurface)
+            .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onSurface)
     }
 }
 
 @Composable
-private fun ProfileStep(
+private fun MotionProfileStep(
     photoPath: String,
     name: String,
     bio: String,
     contact: String,
+    pulse: Float,
     onNameChange: (String) -> Unit,
     onBioChange: (String) -> Unit,
     onContactChange: (String) -> Unit,
@@ -379,73 +456,57 @@ private fun ProfileStep(
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Create Your Profile", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
-        Text(
-            "Stored securely on this phone only. Add a photo with built-in crop & rotate.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(22.dp))
-
-        Box(modifier = Modifier.bouncyClick(onClick = onPickPhoto)) {
-            ProfileAvatar(photoPath = photoPath, name = name, size = 104.dp)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(glass.coralBg)
-                    .border(2.dp, colors.surface, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.PhotoCamera, contentDescription = "Pick photo", tint = glass.coralFg, modifier = Modifier.size(17.dp))
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.size(134.dp)) {
+                drawCircle(
+                    color = glass.coralBg.copy(alpha = 0.20f + 0.14f * pulse),
+                    radius = (58 + 6 * pulse).dp.toPx(),
+                    style = Stroke(width = 2.dp.toPx())
+                )
             }
+            ProfileAvatar(
+                photoPath = photoPath,
+                name = name,
+                size = 98.dp,
+                showAccentRing = true,
+                modifier = Modifier.bouncyClick(onClick = onPickPhoto)
+            )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Tap to choose & crop upright photo", style = MaterialTheme.typography.labelSmall, color = glass.coralBg)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(99.dp))
+                .background(glass.coralBg.copy(alpha = 0.15f))
+                .bouncyClick(onClick = onPickPhoto)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = glass.coralBg, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (photoPath.isBlank()) "Add profile photo" else "Change photo", style = MaterialTheme.typography.labelLarge, color = glass.coralBg)
+        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
+        Text("Personalize your hub", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.onBackground)
+        Text("Encrypted locally with AES-256.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Spacer(modifier = Modifier.height(16.dp))
 
-        FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = onNameChange,
-                label = { Text("Your Name") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = bio,
-                onValueChange = onBioChange,
-                label = { Text("Short bio / tag (optional)") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = contact,
-                onValueChange = onContactChange,
-                label = { Text("Contact phone / email (optional)") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+        StackedGroupCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = onNameChange, label = { Text("Your name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = bio, onValueChange = onBioChange, label = { Text("Short note / bio") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contact, onValueChange = onContactChange, label = { Text("Emergency phone (Lost Mode)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }
 
 @Composable
-private fun PermissionsStep(
+private fun MotionPermissionsStep(
     isDeviceAdminActive: Boolean,
     granted: Map<String, Boolean>,
     onRequestAll: () -> Unit,
@@ -453,88 +514,51 @@ private fun PermissionsStep(
 ) {
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
-    val items = listOf(
-        Triple(Icons.Rounded.NotificationsActive, "Notifications", "Routine alerts & 3-day update check"),
-        Triple(Icons.Rounded.Bluetooth, "Bluetooth", "Fetch real paired car & earbud devices"),
-        Triple(Icons.Rounded.SimCard, "Phone / SIMs", "Detect SIM 1 / SIM 2 & call state"),
-        Triple(Icons.Rounded.LocationOn, "Location", "Wi-Fi SSID discovery & Lost Mode GPS"),
-        Triple(Icons.Rounded.Sms, "SMS", "Secret passphrase rescue trigger & reply"),
-        Triple(Icons.Rounded.Mic, "Microphone", "Voice note vault recordings"),
-        Triple(Icons.Rounded.CameraAlt, "Camera", "Flashlight & private video capture"),
-        Triple(Icons.Rounded.Sensors, "Activity / Sensors", "Step detector & motion triggers")
-    )
+    val doneCount = granted.values.count { it } + if (isDeviceAdminActive) 1 else 0
+    val totalCount = granted.size + 1
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Permissions Hub", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
-        Text(
-            "Grant access once so Route-in can fetch your real devices & run routines automatically.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant
-        )
+        Text("Power up your shields", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.onBackground)
+        Text("$doneCount / $totalCount enabled • You can finish any remaining item in Settings later.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         Spacer(modifier = Modifier.height(14.dp))
 
-        FrostedGlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
-            items.forEachIndexed { idx, (icon, label, desc) ->
-                val isOk = granted[label] == true
+        StackedGroupCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onRequestAll, shape = RoundedCornerShape(99.dp), modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Grant SMS, GPS, Camera, Mic, BT & SIM")
+                }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surfaceVariant.copy(alpha = 0.5f)).bouncyClick(onClick = onEnableAdmin).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(icon, contentDescription = null, tint = if (isOk) glass.coralBg else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    Icon(if (isDeviceAdminActive) Icons.Rounded.CheckCircle else Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = if (isDeviceAdminActive) Color(0xFF16A34A) else glass.coralBg, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                        Text(desc, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text("Force-Lock & Uninstall Guard", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                        Text(if (isDeviceAdminActive) "Active" else "Tap to enable minimal Device Admin", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
-                    if (isOk) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Granted", tint = Color(0xFF16A34A), modifier = Modifier.size(20.dp))
-                    }
-                }
-                if (idx != items.lastIndex) {
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(glass.subtleDivider))
                 }
             }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Button(
-            onClick = onRequestAll,
-            shape = RoundedCornerShape(99.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            Text("Grant All Runtime Permissions")
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        FrostedGlassCard(onClick = onEnableAdmin, contentPadding = 14.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = glass.coralBg)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        if (isDeviceAdminActive) "Force-Lock Admin Active" else "Optional: Enable Force-Lock Admin",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface
-                    )
-                    Text("Only requests screen lock (<force-lock />) — zero wipe rights.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                }
-                Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = colors.onSurfaceVariant)
+            StackedDivider()
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Android 13–15 Tip: Restricted Settings", style = MaterialTheme.typography.labelLarge, color = glass.coralBg)
+                Text(
+                    "When enabling Accessibility or Notification Access later, if a switch says \"Restricted\", open App Info → ⋮ → Allow restricted settings.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FeelStep(
+private fun MotionThemeFeelStep(
     settings: AppSettingsPrefs,
     onSelectTheme: (ThemeMode) -> Unit,
     onSelectPerformanceMode: (PerformanceMode) -> Unit,
@@ -544,108 +568,112 @@ private fun FeelStep(
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Tune Your Feel", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
-        Text(
-            "Customize look, touch haptics, and battery preference. You can change these anytime in Settings.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+        Text("Tune your look & feel", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.onBackground)
+        Text("Watch the live card react instantly.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        Spacer(modifier = Modifier.height(14.dp))
 
-        FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Theme", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(colors.background)
-                    .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
-                    .padding(4.dp)
-            ) {
-                ThemeMode.entries.forEach { mode ->
-                    val selected = settings.themeMode == mode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(if (selected) glass.inkTileBg else Color.Transparent)
-                            .bouncyClick { onSelectTheme(mode) }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = mode.displayName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) glass.inkTileFg else colors.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Motion Mode", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                PerformanceMode.entries.forEach { mode ->
-                    val selected = settings.performanceMode == mode
-                    val bg by animateColorAsState(if (selected) glass.coralBg else colors.background, label = "pmBg")
-                    val fg by animateColorAsState(if (selected) glass.coralFg else colors.onSurface, label = "pmFg")
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(bg)
-                            .border(1.dp, if (selected) glass.coralBg else glass.glassBorder, RoundedCornerShape(18.dp))
-                            .bouncyClick { onSelectPerformanceMode(mode) }
-                            .padding(12.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (mode == PerformanceMode.PERFORMANCE) Icons.Rounded.Speed else Icons.Rounded.BatterySaver,
-                            contentDescription = null,
-                            tint = fg,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(mode.displayName, style = MaterialTheme.typography.labelLarge, color = fg)
-                        Text(
-                            text = if (mode == PerformanceMode.PERFORMANCE) "Full shimmer & bounce" else "Minimal animations",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = fg.copy(alpha = 0.8f)
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        FrostedGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        // Live preview card
+        StackedGroupCard {
+            Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                RouteInLogoMark(size = 38.dp, animated = true)
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Haptic feedback", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    Text("Crisp vibration ticks on taps & switches", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Text("Live Preview • ${settings.themeMode.displayName}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                    Text("120Hz springs • ${settings.performanceMode.displayName}", style = MaterialTheme.typography.labelSmall, color = glass.coralBg)
                 }
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = glass.coralBg)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.BLACK).forEach { mode ->
+                val selected = settings.themeMode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) glass.coralBg else glass.glassSurface)
+                        .border(1.dp, if (selected) glass.coralBg else glass.glassBorder, RoundedCornerShape(14.dp))
+                        .bouncyClick { onSelectTheme(mode) }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(mode.displayName, style = MaterialTheme.typography.labelLarge, color = if (selected) glass.coralFg else colors.onSurface)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        StackedGroupCard {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("120Hz bouncy motion", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                Switch(
+                    checked = settings.performanceMode == PerformanceMode.PERFORMANCE,
+                    onCheckedChange = { onSelectPerformanceMode(if (it) PerformanceMode.PERFORMANCE else PerformanceMode.BATTERY_SAVER) }
+                )
+            }
+            StackedDivider()
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Haptics", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
                 Switch(checked = settings.hapticsEnabled, onCheckedChange = onToggleHaptics)
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(glass.subtleDivider))
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Click sounds", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    Text("Subtle system tap feedback sounds", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                }
+            StackedDivider()
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Click sounds", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
                 Switch(checked = settings.clickSoundEnabled, onCheckedChange = onToggleClickSound)
             }
+        }
+    }
+}
+
+@Composable
+private fun MotionReadyStep(pulse: Float, name: String) {
+    val glass = LocalGlassPalette.current
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(modifier = Modifier.size(136.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(Color(0xFF16A34A).copy(alpha = 0.14f + 0.10f * pulse), radius = (58 + 8 * pulse).dp.toPx())
+                drawCircle(Color(0xFF16A34A).copy(alpha = 0.45f), radius = 50.dp.toPx(), style = Stroke(width = 2.dp.toPx()))
+            }
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF16A34A), modifier = Modifier.size(64.dp))
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = if (name.isBlank()) "You're all set!" else "Ready, $name!",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = colors.onBackground
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        StackedGroupCard(modifier = Modifier.fillMaxWidth()) {
+            ReadyRow(Icons.Rounded.AutoAwesome, "Route-in Automations", "Multi-sensor triggers & Discovery templates synced")
+            StackedDivider()
+            ReadyRow(Icons.Rounded.Shield, "Focus-in Shield", "Locked running schedules & system guards")
+            StackedDivider()
+            ReadyRow(Icons.Rounded.SystemUpdate, "Morning Auto-Update ON", "Checks & updates automatically every morning")
+        }
+    }
+}
+
+@Composable
+private fun ReadyRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    val glass = LocalGlassPalette.current
+    val colors = MaterialTheme.colorScheme
+    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = glass.coralBg, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
 }

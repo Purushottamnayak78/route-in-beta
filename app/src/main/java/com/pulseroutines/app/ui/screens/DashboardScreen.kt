@@ -52,7 +52,9 @@ import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.ui.components.FrostedGlassCard
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import com.pulseroutines.app.focusin.domain.BlockRule
@@ -77,6 +79,8 @@ fun DashboardScreen(
     hardwareSensorCount: Int,
     runLogCount: Int,
     hasWallpaperBackup: Boolean,
+    isDarkTheme: Boolean = true,
+    onToggleThemeMode: () -> Unit = {},
     focusRules: List<BlockRule> = emptyList(),
     focusBlockedToday: Int = 0,
     focusScreenTimeMillis: Long = 0L,
@@ -149,39 +153,24 @@ fun DashboardScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Sleek Light / Dark mode toggle next to Profile Photo
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(glass.glassSurface)
                             .border(1.dp, glass.glassBorder, CircleShape)
-                            .bouncyClick(onClick = onOpenLostMode),
+                            .bouncyClick(scaleDown = 0.88f, onClick = onToggleThemeMode),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.PhoneAndroid,
-                            contentDescription = "Lost mode",
-                            tint = colors.onBackground,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(glass.glassSurface)
-                            .border(1.dp, glass.glassBorder, CircleShape)
-                            .bouncyClick(onClick = onStopAll),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = "Stop siren/audio",
-                            tint = colors.onBackground,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (isDarkTheme) "Switch to Light mode" else "Switch to Dark mode",
+                            tint = if (isDarkTheme) glass.coralBg else colors.onBackground,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     // Profile Photo replaces Settings gear icon — opens Profile & Settings

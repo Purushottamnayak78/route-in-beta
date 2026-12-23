@@ -1,6 +1,6 @@
 package com.pulseroutines.app.engine
 
-import android.app.NotificationManager
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.job.JobInfo
 import android.app.job.JobParameters
@@ -9,20 +9,20 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
 import com.pulseroutines.app.BuildConfig
-import com.pulseroutines.app.MainActivity
 import com.pulseroutines.app.PulseRoutinesApp
-import com.pulseroutines.app.R
+import com.pulseroutines.app.receivers.MorningUpdateAlarmReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 /**
- * Schedules a lightweight automatic GitHub update check every 1 day via JobScheduler.
- * Enabled by default. Posts a notification ONLY when a newer Route-in release is available.
+ * Schedules an automatic morning update check + silent self-update (enabled by default).
+ * Uses BOTH AlarmManager (~7:30 AM local time daily) AND JobScheduler daily fallback.
  */
 class AutoUpdateJobService : JobService() {
 
@@ -32,12 +32,15 @@ class AutoUpdateJobService : JobService() {
         val app = applicationContext as PulseRoutinesApp
         scope.launch {
             try {
+                val settings = app.vaultPreferences.appSettingsFlow.first()
+                if (!settings.autoCheckUpdatesEnabled) return@launch
+
                 val result = GitHubUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
                 result.onSuccess { info ->
-                    if (info.isUpdateAvailable) {
-                        postUpdateNotification(info.latestTag, info.title)
-                    }
                     app.vaultPreferences.markUpdateCheckedNow()
+                    if (info.isUpdateAvailable) {
+                        GitHubUpdater.downloadAndInstallSilently(app, info)
+                    }
                 }
             } finally {
                 jobFinished(params, false)
@@ -48,57 +51,77 @@ class AutoUpdateJobService : JobService() {
 
     override fun onStopJob(params: JobParameters?): Boolean = false
 
-    private fun postUpdateNotification(tag: String, title: String) {
-        val openIntent = PendingIntent.getActivity(
-            this,
-            9001,
-            Intent(this, MainActivity::class.java).apply {
-                putExtra("open_settings_update", true)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val notification = NotificationCompat.Builder(this, PulseRoutinesApp.ALERT_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_pulse_notification)
-            .setContentTitle("Route-in update available: $tag")
-            .setContentText("Tap to open Updates & install $title directly inside the app.")
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .setContentIntent(openIntent)
-            .build()
-        manager.notify(UPDATE_NOTIF_ID, notification)
-    }
-
     override fun onDestroy() {
         super.onDestroy()
         scope.cancel()
     }
 
     companion object {
-        private const val OLD_JOB_ID = 4403
-        private const val JOB_ID = 4404
-        private const val UPDATE_NOTIF_ID = 9303
+        private const val LEGACY_JOB_3D = 4403
+        private const val LEGACY_JOB_1D = 4404
+        private const val JOB_ID = 4405
+        private const val ALARM_REQ_CODE = 4406
         const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
         fun syncSchedule(context: Context, enabled: Boolean) {
             val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
-                ?: return
-            // Cancel legacy 3-day job if present
-            scheduler.cancel(OLD_JOB_ID)
+            scheduler?.cancel(LEGACY_JOB_3D)
+            scheduler?.cancel(LEGACY_JOB_1D)
             if (!enabled) {
-                scheduler.cancel(JOB_ID)
+                scheduler?.cancel(JOB_ID)
+                cancelMorningAlarm(context)
                 return
             }
-            val alreadyScheduled = scheduler.allPendingJobs.any { it.id == JOB_ID }
-            if (alreadyScheduled) return
 
-            val component = ComponentName(context, AutoUpdateJobService::class.java)
-            val info = JobInfo.Builder(JOB_ID, component)
-                .setPeriodic(ONE_DAY_MS)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPersisted(true)
-                .build()
-            runCatching { scheduler.schedule(info) }
+            scheduleMorningAlarm(context)
+
+            if (scheduler != null && scheduler.allPendingJobs.none { it.id == JOB_ID }) {
+                val component = ComponentName(context, AutoUpdateJobService::class.java)
+                val info = JobInfo.Builder(JOB_ID, component)
+                    .setPeriodic(ONE_DAY_MS)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .build()
+                runCatching { scheduler.schedule(info) }
+            }
+        }
+
+        fun scheduleMorningAlarm(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = PendingIntent.getBroadcast(
+                context,
+                ALARM_REQ_CODE,
+                Intent(context, MorningUpdateAlarmReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 7)
+                set(Calendar.MINUTE, 30)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis() + 60_000L) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            runCatching {
+                am.setInexactRepeating(
+                    AlarmManager.RTC_WAKEUP,
+                    cal.timeInMillis,
+                    AlarmManager.INTERVAL_DAY,
+                    pi
+                )
+            }
+        }
+
+        private fun cancelMorningAlarm(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = PendingIntent.getBroadcast(
+                context,
+                ALARM_REQ_CODE,
+                Intent(context, MorningUpdateAlarmReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            runCatching { am.cancel(pi) }
         }
     }
 }

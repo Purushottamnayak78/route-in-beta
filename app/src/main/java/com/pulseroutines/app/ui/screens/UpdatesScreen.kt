@@ -307,15 +307,15 @@ fun UpdatesScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Auto-update check", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                                Text("Morning auto-update", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 InfoTooltipButton(
-                                    title = "Automatic Daily Update Check",
-                                    explanation = "Enabled by default. Route-in checks GitHub Releases automatically once every 1 day and alerts you when a new version is ready. Android requires one tap to confirm APK installation."
+                                    title = "Automatic Morning Self-Update",
+                                    explanation = "Enabled by default. Every morning (~7:30 AM), Route-in checks GitHub Releases, downloads updates automatically, and installs them silently via Android 12+ PackageInstaller once Route-in is its own installer of record (first update asks once)."
                                 )
                             }
                             Text(
-                                text = if (settings.autoCheckUpdatesEnabled) "Enabled • Checks every 1 day" else "Paused • Manual checks only",
+                                text = if (settings.autoCheckUpdatesEnabled) "Enabled • Checks & installs every morning" else "Paused • Manual checks only",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant
                             )

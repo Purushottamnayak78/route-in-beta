@@ -45,6 +45,7 @@ object DiscoveryCatalogRepository {
         "https://raw.githubusercontent.com/purushotthamnayak1-ui/PulseRoutines/main/discovery/catalog.json"
 
     suspend fun fetchLiveOrFallback(context: Context): DiscoveryCatalog = withContext(Dispatchers.IO) {
+        val cacheFile = java.io.File(context.filesDir, "discovery_cache.json")
         val live = runCatching {
             val conn = (URL("$CATALOG_RAW_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -56,13 +57,20 @@ object DiscoveryCatalogRepository {
             try {
                 if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
                 val raw = conn.inputStream.bufferedReader().use { it.readText() }
-                parseCatalog(raw, isFromLive = true)
+                val parsed = parseCatalog(raw, isFromLive = true)
+                runCatching { cacheFile.writeText(raw) }
+                parsed
             } finally {
                 conn.disconnect()
             }
         }.getOrNull()
 
         if (live != null) return@withContext live
+
+        val cachedRaw = runCatching { if (cacheFile.exists()) cacheFile.readText() else null }.getOrNull()
+        if (!cachedRaw.isNullOrBlank()) {
+            runCatching { parseCatalog(cachedRaw, isFromLive = true) }.getOrNull()?.let { return@withContext it }
+        }
 
         val bundledRaw = runCatching {
             context.assets.open("discovery_catalog.json").bufferedReader().use { it.readText() }

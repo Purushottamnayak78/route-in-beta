@@ -383,6 +383,18 @@ private fun RouteInRoot(
                                             hardwareSensorCount = hardwareSensors.size,
                                             runLogCount = logs.size,
                                             hasWallpaperBackup = hasBackup,
+                                            isDarkTheme = settings.themeMode == com.pulseroutines.app.domain.model.ThemeMode.DARK ||
+                                                settings.themeMode == com.pulseroutines.app.domain.model.ThemeMode.BLACK ||
+                                                (settings.themeMode == com.pulseroutines.app.domain.model.ThemeMode.SYSTEM &&
+                                                    androidx.compose.foundation.isSystemInDarkTheme()),
+                                            onToggleThemeMode = {
+                                                val currentlyDark = settings.themeMode == com.pulseroutines.app.domain.model.ThemeMode.DARK ||
+                                                    settings.themeMode == com.pulseroutines.app.domain.model.ThemeMode.BLACK
+                                                viewModel.setThemeMode(
+                                                    if (currentlyDark) com.pulseroutines.app.domain.model.ThemeMode.LIGHT
+                                                    else com.pulseroutines.app.domain.model.ThemeMode.BLACK
+                                                )
+                                            },
                                             focusRules = focusRules,
                                             focusBlockedToday = focusBlockedToday,
                                             focusScreenTimeMillis = screenTimeTodayMillis,
