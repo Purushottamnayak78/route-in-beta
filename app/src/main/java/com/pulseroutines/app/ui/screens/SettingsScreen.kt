@@ -22,6 +22,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -378,6 +389,7 @@ fun SettingsScreen(
                 StackedGroupCard {
                     StackedSettingsRow(
                         icon = Icons.Rounded.Style,
+                        outlinedIcon = Icons.Outlined.Style,
                         iconBg = Color(0xFF2E6BFF),
                         title = "Looks",
                         subtitle = "Whole looks, day and night",
@@ -427,6 +439,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.Contrast,
+                        outlinedIcon = Icons.Outlined.Contrast,
                         iconBg = Color(0xFF2563EB),
                         title = "Theme & colors",
                         subtitle = "${settings.lightPreset.displayName} • ${settings.themeMode.displayName} • ${settings.lightStyle.displayName}",
@@ -443,6 +456,7 @@ fun SettingsScreen(
                     }
                     StackedSettingsRow(
                         icon = Icons.Rounded.FormatSize,
+                        outlinedIcon = Icons.Outlined.TextFields,
                         iconBg = Color(0xFF3B82F6),
                         title = "Text & feel",
                         subtitle = "$fontLabel • Haptics ${if (settings.hapticsEnabled) "ON" else "OFF"} • Sound ${if (settings.clickSoundEnabled) "ON" else "OFF"}",
@@ -477,6 +491,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.History,
+                        outlinedIcon = Icons.Outlined.History,
                         iconBg = Color(0xFF6366F1),
                         title = "History & undo",
                         subtitle = "$changeHistoryCount changes • Tap to undo",
@@ -487,6 +502,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.CloudDownload,
+                        outlinedIcon = Icons.Outlined.CloudDownload,
                         iconBg = Color(0xFF0EA5E9),
                         title = "Software update",
                         subtitle = "Route-in v${BuildConfig.VERSION_NAME} • Auto-update ${if (settings.autoCheckUpdatesEnabled) "ON" else "OFF"} • Rollback",
@@ -497,6 +513,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.Upload,
+                        outlinedIcon = Icons.Outlined.Upload,
                         iconBg = Color(0xFF14B8A6),
                         title = "Backup & restore",
                         subtitle = "Export or import routines (JSON)",
@@ -536,6 +553,7 @@ fun SettingsScreen(
                     if (pendingCount > 0) {
                         StackedSettingsRow(
                             icon = Icons.Rounded.NotificationsActive,
+                            outlinedIcon = Icons.Outlined.NotificationsActive,
                             iconBg = Color(0xFFEA580C),
                             title = "Permissions & access",
                             subtitle = "$pendingCount pending • Tap to enable & view guide",
@@ -647,6 +665,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.PhoneAndroid,
+                        outlinedIcon = Icons.Outlined.PhoneAndroid,
                         iconBg = Color(0xFFEF4444),
                         title = "Lost Mode",
                         subtitle = "Return card, temp wallpaper & siren",
@@ -657,6 +676,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.Security,
+                        outlinedIcon = Icons.Outlined.Security,
                         iconBg = if (hasSecureSettings) Color(0xFF16A34A) else Color(0xFF475569),
                         title = "Pro Mode (silent toggles)",
                         subtitle = if (hasSecureSettings) "Active • Silent Data, GPS, Wi-Fi & Power Saving" else "Optional • One-time ADB guide & readiness tip",
@@ -739,6 +759,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.Sensors,
+                        outlinedIcon = Icons.Outlined.Sensors,
                         iconBg = Color(0xFF8B5CF6),
                         title = "Sensors & private vault",
                         subtitle = "${hardwareSensors.size} sensors • ${recordings.size} saved files",
@@ -801,6 +822,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.AutoAwesome,
+                        outlinedIcon = Icons.Outlined.AutoAwesome,
                         iconBg = Color(0xFFF59E0B),
                         title = "Setup guide",
                         subtitle = "Replay initial futuristic onboarding",
@@ -811,6 +833,7 @@ fun SettingsScreen(
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.Security,
+                        outlinedIcon = Icons.Outlined.Security,
                         iconBg = Color(0xFF475569),
                         title = "Privacy & security",
                         subtitle = "AES-256-GCM • Zero telemetry",
@@ -818,8 +841,7 @@ fun SettingsScreen(
                     )
                     AnimatedVisibility(visible = expandPrivacy) {
                         Text(
-                            text = "• Network access is used strictly for GitHub Releases update checks (manual or 3-day periodic if enabled — zero telemetry or cloud sync).\n" +
-                                "• Profile, Lost Mode details & SMS passphrases stay encrypted locally (Android Keystore AES-256-GCM + salted SHA-256).\n" +
+                            text = "• Profile, Lost Mode details & SMS passphrases stay encrypted locally (Android Keystore AES-256-GCM + salted SHA-256).\n" +
                                 "• Minimal Device Admin requests <force-lock /> only (no wipe or password reset).",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,

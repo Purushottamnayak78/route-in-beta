@@ -265,10 +265,14 @@ fun StackedSettingsRow(
     iconBg: Color = LocalGlassPalette.current.badgeBlue,
     title: String,
     subtitle: String,
+    outlinedIcon: ImageVector? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val glass = LocalGlassPalette.current
+    val useMonoLine = glass.isMono
+    val monoTint = if (glass.isDark) Color.White else Color(0xFF141416)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -276,19 +280,40 @@ fun StackedSettingsRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(iconBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
+        if (useMonoLine) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(
+                        width = 1.dp,
+                        color = monoTint.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(12.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = outlinedIcon ?: icon,
+                    contentDescription = null,
+                    tint = monoTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(iconBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {

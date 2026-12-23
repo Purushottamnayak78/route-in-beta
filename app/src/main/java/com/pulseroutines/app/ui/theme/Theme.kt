@@ -46,7 +46,8 @@ data class GlassPalette(
     val cardRadius: Dp,
     val lightStyle: LightRenderStyle,
     val glowIntensity: Float,
-    val badgeBlue: Color
+    val badgeBlue: Color,
+    val isMono: Boolean = false
 )
 
 private fun buildGlassPalette(
@@ -63,9 +64,10 @@ private fun buildGlassPalette(
         ThemeMode.DARK, ThemeMode.BLACK -> true
     }
     val isBlack = themeMode == ThemeMode.BLACK || (themeMode == ThemeMode.SYSTEM && systemDark)
+    val isMono = lightPreset == LightPreset.MONO
     val accent = Color(lightPreset.primaryHex)
     val accent2 = Color(lightPreset.secondaryHex)
-    val accentFg = if (lightPreset == LightPreset.MONO || lightPreset == LightPreset.AMBER) Color(0xFF101012) else Color.White
+    val accentFg = if (isMono || lightPreset == LightPreset.AMBER) Color(0xFF101012) else Color.White
     val glow = glowIntensity.coerceIn(0f, 1f)
     val brush = Brush.linearGradient(colors = listOf(accent, accent2))
     val radius = cardCornerStyle.radiusDp.dp
@@ -96,7 +98,8 @@ private fun buildGlassPalette(
             cardRadius = radius,
             lightStyle = lightStyle,
             glowIntensity = glow,
-            badgeBlue = Color(0xFF2563EB)
+            badgeBlue = Color(0xFF2563EB),
+            isMono = isMono
         )
     } else if (isBlack) {
         GlassPalette(
@@ -124,7 +127,8 @@ private fun buildGlassPalette(
             cardRadius = radius,
             lightStyle = lightStyle,
             glowIntensity = glow,
-            badgeBlue = Color(0xFF2E6BFF)
+            badgeBlue = Color(0xFF2E6BFF),
+            isMono = isMono
         )
     } else {
         GlassPalette(
@@ -152,7 +156,8 @@ private fun buildGlassPalette(
             cardRadius = radius,
             lightStyle = lightStyle,
             glowIntensity = glow,
-            badgeBlue = Color(0xFF2E6BFF)
+            badgeBlue = Color(0xFF2E6BFF),
+            isMono = isMono
         )
     }
 }
