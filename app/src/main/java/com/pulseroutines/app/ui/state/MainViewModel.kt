@@ -341,6 +341,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playVaultClip(recording: VaultRecording) {
+        if (recording.isPhoto || recording.isVideo) {
+            runCatching {
+                val file = java.io.File(recording.absolutePath)
+                val uri = androidx.core.content.FileProvider.getUriForFile(
+                    app,
+                    "${app.packageName}.fileprovider",
+                    file
+                )
+                val mime = if (recording.isVideo) "video/mp4" else "image/jpeg"
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                app.startActivity(intent)
+            }.onFailure {
+                _toast.value = "No viewer app found for ${recording.fileName}"
+            }
+            return
+        }
         viewModelScope.launch {
             StandaloneAudioPlayer.playAndWait(app, "file://${recording.absolutePath}", true)
         }

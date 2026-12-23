@@ -61,13 +61,19 @@ object CryptoVault {
         if (verifySecretConstantTime(trimmed, storedSaltBase64, storedHashBase64)) {
             return true
         }
+        val cleanWhole = trimmed.trim { !it.isLetterOrDigit() }
+        if (cleanWhole.isNotEmpty() && verifySecretConstantTime(cleanWhole, storedSaltBase64, storedHashBase64)) {
+            return true
+        }
         val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotBlank() }
-        // Check single tokens and short 2-3 word phrases
-        for (len in 1..3) {
-            for (i in 0..(tokens.size - len)) {
-                val phrase = tokens.subList(i, i + len).joinToString(" ")
-                if (verifySecretConstantTime(phrase, storedSaltBase64, storedHashBase64)) {
-                    return true
+        val cleanTokens = tokens.map { it.trim { ch -> !ch.isLetterOrDigit() } }.filter { it.isNotBlank() }
+        for (source in listOf(tokens, cleanTokens)) {
+            for (len in 1..3) {
+                for (i in 0..(source.size - len)) {
+                    val phrase = source.subList(i, i + len).joinToString(" ")
+                    if (verifySecretConstantTime(phrase, storedSaltBase64, storedHashBase64)) {
+                        return true
+                    }
                 }
             }
         }

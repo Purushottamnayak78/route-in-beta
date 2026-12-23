@@ -1,4 +1,4 @@
-# Route-in v4.0.0
+# Route-in v4.1.0
 
 A **stunning, liquid-frosted-glass Bento automation app** for Android (formerly PulseRoutines) — optimized for **Galaxy S24 Ultra** (120Hz bouncy spring animations, gliding liquid-light island pill, warm alabaster Light & pure `#000000` AMOLED Dark modes) and built to go **beyond Samsung Modes & Routines**.
 
@@ -8,7 +8,7 @@ A **stunning, liquid-frosted-glass Bento automation app** for Android (formerly 
 
 > **Direct 1-click download** — upgrades seamlessly in-place from PulseRoutines v3.0.0 with zero data loss:
 >
-> [![Download Route-in v4.0.0 APK](https://img.shields.io/badge/Download-Route--in_v4.0.0.apk-F26649?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download Route-in v4.1.0 APK](https://img.shields.io/badge/Download-Route--in_v4.1.0.apk-F26649?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
 
 - **Official Releases Page**: [github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest)
 - **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/purushotthamnayak1-ui/PulseRoutines/raw/apk-download/PulseRoutines-debug.apk)
@@ -25,7 +25,7 @@ A **stunning, liquid-frosted-glass Bento automation app** for Android (formerly 
 
 ---
 
-## Major Highlights in Route-in v4.0.0
+## Major Highlights in Route-in v4.1.0
 
 - **Rebrand to `Route-in` & Minimal Icon**: New geometric 6-petal rosette launcher icon inspired by Claude / ChatGPT. Keeps the same package ID so existing users update cleanly in-place!
 - **Ultra-Smooth 120Hz Motion & Liquid-Glass Island**: Smooth horizontal page swiping (`Home | Routines | History`) with an elastic gliding active pill and a **liquid-light shimmer band** passing through the frosted-glass pill as you scroll.
@@ -41,7 +41,7 @@ A **stunning, liquid-frosted-glass Bento automation app** for Android (formerly 
 - **EXIF-Fixed Profile Photo Cropper**: Fixes sideways portrait photos on Galaxy S24 Ultra with pinch-to-zoom, drag-to-pan, Rotate 90° L/R, and brightness adjustment before applying.
 - **Standalone Car / Android Auto Audio & Lost Phone Rescue**: Transient audio focus never replaces your music player; secret salted SHA-256 SMS triggers fresh GPS link replies, force-lock, 2-min siren, temp return wallpaper (with backup/restore), and private audio/video capture.
 
-*(See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full v4.0.0 changelog.)*
+*(See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full v4.1.0 changelog.)*
 
 ---
 

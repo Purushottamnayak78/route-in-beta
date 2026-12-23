@@ -165,12 +165,17 @@ enum class ActionType(
     ),
     RECORD_AUDIO(
         "Record audio clip",
-        "Saves private .m4a inside app vault (visible mic indicator)",
+        "Saves private .m4a inside app vault for chosen duration",
         "Security"
     ),
     RECORD_VIDEO(
         "Record video clip",
-        "Opens camera & saves privately inside app vault",
+        "Direct Camera2 capture (Front/Rear + chosen duration) saved to vault",
+        "Security"
+    ),
+    TAKE_PHOTO(
+        "Take photo",
+        "Direct Camera2 photo (Front or Rear camera) saved privately to vault",
         "Security"
     ),
 
@@ -197,11 +202,23 @@ enum class ActionType(
     VIBRATE("Vibrate", "Plays a crisp tactile alert pattern", "Device"),
     SHOW_NOTIFICATION("Show notification", "Posts a custom alert notification", "Apps"),
 
-    TOGGLE_WIFI_DATA(
-        "Wi-Fi & Mobile data",
-        "Toggles Wi-Fi on Android 8–9 or opens Internet panel on 10+",
+    TOGGLE_WIFI(
+        "Wi-Fi (On / Off)",
+        "Turns Wi-Fi ON or OFF (Android 8–9 direct; 10+ opens Wi-Fi panel)",
         "Connections",
-        needsOsNote = "Android 10+ restricts silent background Wi-Fi/Data toggles."
+        needsOsNote = "Android 10+ restricts silent background Wi-Fi toggles by third-party apps."
+    ),
+    TOGGLE_MOBILE_DATA(
+        "Mobile data (On / Off)",
+        "Turns Mobile Data ON or OFF (direct via ADB or opens Data settings)",
+        "Connections",
+        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB on Android 10+."
+    ),
+    TOGGLE_LOCATION(
+        "Location / GPS (On / Off)",
+        "Turns Location ON or OFF (direct via ADB or opens Location settings)",
+        "Connections",
+        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB on Android 10+."
     ),
     OPEN_BLUETOOTH_PANEL("Open Bluetooth settings", "Jumps to connected Bluetooth devices", "Connections")
 }
@@ -250,7 +267,8 @@ data class VaultRecording(
     val absolutePath: String,
     val isVideo: Boolean,
     val sizeBytes: Long,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val isPhoto: Boolean = false
 )
 
 data class InstalledAppRef(

@@ -121,6 +121,9 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
+            android:showOnLockScreen="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
             android:theme="@style/Theme.PulseRoutines" />
 
         <service
@@ -141,6 +144,16 @@
             android:name=".engine.AutoUpdateJobService"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".receivers.RouteInNotificationListenerService"
+            android:exported="true"
+            android:label="Route-in Notification Triggers"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".receivers.RoutineDeviceAdminReceiver"

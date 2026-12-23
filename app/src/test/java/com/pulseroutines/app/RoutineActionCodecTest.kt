@@ -82,4 +82,23 @@ class RoutineActionCodecTest {
         assertEquals(ConditionType.BLUETOOTH_DEVICE, decoded[0].type)
         assertEquals(ConditionType.WIFI_NETWORK, decoded[1].type)
     }
+
+    @Test
+    fun decodeActions_migratesLegacyWifiDataAndRoundTripsCameraControls() {
+        val modern = listOf(
+            RoutineAction(ActionType.TOGGLE_WIFI, boolValue = false, label = "Wi-Fi OFF"),
+            RoutineAction(ActionType.TOGGLE_MOBILE_DATA, boolValue = true, label = "Mobile Data ON"),
+            RoutineAction(ActionType.TOGGLE_LOCATION, boolValue = true, label = "Location ON"),
+            RoutineAction(ActionType.RECORD_VIDEO, durationSeconds = 45, intValue = 1, label = "Video 45s (Front Cam)"),
+            RoutineAction(ActionType.TAKE_PHOTO, intValue = 1, label = "Photo (Front Camera)"),
+            RoutineAction(ActionType.RECORD_AUDIO, durationSeconds = 120, label = "Record audio (120s)")
+        )
+        assertEquals(modern, RoutineActionCodec.decode(RoutineActionCodec.encode(modern)))
+
+        val legacyActionEncoded = RoutineActionCodec.encode(listOf(modern.first()))
+            .replaceFirst("TOGGLE_WIFI", "TOGGLE_WIFI_DATA")
+        val migrated = RoutineActionCodec.decode(legacyActionEncoded)
+        assertEquals(1, migrated.size)
+        assertEquals(ActionType.TOGGLE_WIFI, migrated[0].type)
+    }
 }

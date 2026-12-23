@@ -29,6 +29,8 @@ class CryptoVaultTest {
 
         assertTrue(CryptoVault.smsContainsSecret("RESCUE42", salt, hash))
         assertTrue(CryptoVault.smsContainsSecret("Hey urgent RESCUE42 please", salt, hash))
+        assertTrue(CryptoVault.smsContainsSecret("URGENT! RESCUE42.", salt, hash))
+        assertTrue(CryptoVault.smsContainsSecret("\"RESCUE42\"!", salt, hash))
         assertFalse(CryptoVault.smsContainsSecret("Just checking in today", salt, hash))
     }
 

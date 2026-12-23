@@ -2,10 +2,13 @@ package com.pulseroutines.app.engine
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.UiModeManager
 import android.app.admin.DevicePolicyManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,20 +24,31 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.domain.model.InstalledAppRef
 import com.pulseroutines.app.receivers.RoutineDeviceAdminReceiver
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 
 object DeviceControlHelper {
+
+    data class ActionResult(val ok: Boolean, val message: String)
+
+    private val smsReqCounter = AtomicInteger(5000)
 
     fun deviceAdminComponent(context: Context): ComponentName =
         ComponentName(context, RoutineDeviceAdminReceiver::class.java)
@@ -45,6 +59,34 @@ object DeviceControlHelper {
         return dpm.isAdminActive(deviceAdminComponent(context))
     }
 
+    fun isNotificationListenerEnabled(context: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+    fun openNotificationListenerSettings(context: Context) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun isLocationServiceEnabled(context: Context): Boolean {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lm.isLocationEnabled
+        } else {
+            runCatching {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }.getOrDefault(false)
+        }
+    }
+
+    fun hasWriteSecureSettings(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+
     fun lockScreen(context: Context): Boolean {
         val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
             ?: return false
@@ -54,20 +96,23 @@ object DeviceControlHelper {
         } else false
     }
 
-    fun setVolumePercent(context: Context, percent: Int): String {
+    fun setVolumePercent(context: Context, percent: Int): ActionResult {
         val clamped = percent.coerceIn(0, 100)
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        var changed = 0
         listOf(AudioManager.STREAM_ALARM, AudioManager.STREAM_RING, AudioManager.STREAM_MUSIC).forEach { stream ->
             runCatching {
                 val max = audio.getStreamMaxVolume(stream)
                 val target = ((max * clamped) / 100f).toInt().coerceIn(0, max)
                 audio.setStreamVolume(stream, target, 0)
+                changed++
             }
         }
-        return "Volume set to $clamped%"
+        return if (changed > 0) ActionResult(true, "Volume set to $clamped%")
+        else ActionResult(false, "Could not change volume")
     }
 
-    fun setRingerMode(context: Context, mode: Int): String {
+    fun setRingerMode(context: Context, mode: Int): ActionResult {
         val safeMode = mode.coerceIn(0, 2)
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -78,19 +123,20 @@ object DeviceControlHelper {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
-            return "Opened DND access (needed for Silent mode)"
+            return ActionResult(false, "DND access required for Silent mode (opened Settings)")
         }
         return runCatching {
             audio.ringerMode = safeMode
-            when (safeMode) {
-                AudioManager.RINGER_MODE_SILENT -> "Sound mode: Silent"
-                AudioManager.RINGER_MODE_VIBRATE -> "Sound mode: Vibrate"
-                else -> "Sound mode: Normal"
+            val label = when (safeMode) {
+                AudioManager.RINGER_MODE_SILENT -> "Silent"
+                AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+                else -> "Normal"
             }
-        }.getOrDefault("Could not change sound mode")
+            ActionResult(true, "Sound mode: $label")
+        }.getOrElse { ActionResult(false, "Could not change sound mode") }
     }
 
-    fun setBrightnessPercent(context: Context, percent: Int): String {
+    fun setBrightnessPercent(context: Context, percent: Int): ActionResult {
         if (!Settings.System.canWrite(context)) {
             runCatching {
                 context.startActivity(
@@ -98,7 +144,7 @@ object DeviceControlHelper {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
-            return "Opened Modify System Settings (needed for brightness)"
+            return ActionResult(false, "Modify System Settings needed for brightness")
         }
         val clamped = percent.coerceIn(5, 100)
         val value = ((clamped / 100f) * 255f).toInt().coerceIn(10, 255)
@@ -113,11 +159,11 @@ object DeviceControlHelper {
                 Settings.System.SCREEN_BRIGHTNESS,
                 value
             )
-            "Brightness set to $clamped%"
-        }.getOrDefault("Could not set brightness")
+            ActionResult(true, "Brightness set to $clamped%")
+        }.getOrElse { ActionResult(false, "Could not set brightness") }
     }
 
-    fun toggleDnd(context: Context, enable: Boolean): String {
+    fun toggleDnd(context: Context, enable: Boolean): ActionResult {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (!nm.isNotificationPolicyAccessGranted) {
             runCatching {
@@ -126,7 +172,7 @@ object DeviceControlHelper {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             }
-            return "Opened DND access settings"
+            return ActionResult(false, "DND access required (opened Settings)")
         }
         val filter = if (enable) {
             NotificationManager.INTERRUPTION_FILTER_PRIORITY
@@ -134,26 +180,28 @@ object DeviceControlHelper {
             NotificationManager.INTERRUPTION_FILTER_ALL
         }
         nm.setInterruptionFilter(filter)
-        return if (enable) "Do Not Disturb ON" else "Do Not Disturb OFF"
+        return ActionResult(true, if (enable) "Do Not Disturb ON" else "Do Not Disturb OFF")
     }
 
-    fun openApp(context: Context, packageName: String): String {
-        if (packageName.isBlank()) return "No app selected"
+    fun openApp(context: Context, packageName: String): ActionResult {
+        if (packageName.isBlank()) return ActionResult(false, "No app selected")
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-            ?: return "App not installed: $packageName"
+            ?: return ActionResult(false, "App not installed: $packageName")
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-        return "Opened $packageName"
+        return runCatching {
+            context.startActivity(intent)
+            ActionResult(true, "Opened $packageName")
+        }.getOrElse { ActionResult(false, "Could not open $packageName") }
     }
 
-    fun openBluetoothSettings(context: Context): String {
+    fun openBluetoothSettings(context: Context): ActionResult {
         runCatching {
             context.startActivity(
                 Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
-        return "Opened Bluetooth settings"
+        return ActionResult(true, "Opened Bluetooth settings")
     }
 
     @Volatile
@@ -207,16 +255,12 @@ object DeviceControlHelper {
         }
     }
 
-    fun tryEnableBatterySaver(context: Context): String {
-        val hasWriteSecure = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_SECURE_SETTINGS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasWriteSecure) {
+    fun tryEnableBatterySaver(context: Context, enable: Boolean = true): ActionResult {
+        if (hasWriteSecureSettings(context)) {
             val ok = runCatching {
-                Settings.Global.putInt(context.contentResolver, "low_power", 1)
+                Settings.Global.putInt(context.contentResolver, "low_power", if (enable) 1 else 0)
             }.isSuccess
-            if (ok) return "Power saving enabled"
+            if (ok) return ActionResult(true, if (enable) "Power saving ON" else "Power saving OFF")
         }
         runCatching {
             context.startActivity(
@@ -224,23 +268,81 @@ object DeviceControlHelper {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
-        return "Opened Battery Saver settings"
+        return ActionResult(false, "Opened Battery Saver (ADB needed for silent toggle)")
     }
 
-    fun tryEnableWifiAndData(context: Context): String {
-        return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    /** Separate explicit Wi-Fi ON / OFF action */
+    fun setWifi(context: Context, enable: Boolean): ActionResult {
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             @Suppress("DEPRECATION")
-            if (wm?.setWifiEnabled(true) == true) "Wi-Fi enabled" else "Could not enable Wi-Fi"
-        } else {
-            runCatching {
-                context.startActivity(
-                    Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-            "Opened Internet panel (Android 10+ restriction)"
+            val ok = wm?.setWifiEnabled(enable) == true
+            return ActionResult(ok, if (ok) "Wi-Fi turned ${if (enable) "ON" else "OFF"}" else "Could not toggle Wi-Fi")
         }
+        // Check if already in requested state
+        if (wm?.isWifiEnabled == enable) {
+            return ActionResult(true, "Wi-Fi is already ${if (enable) "ON" else "OFF"}")
+        }
+        runCatching {
+            context.startActivity(
+                Intent(Settings.Panel.ACTION_WIFI)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        return ActionResult(
+            false,
+            "Opened Wi-Fi panel to turn ${if (enable) "ON" else "OFF"} (Android 10+ blocks silent Wi-Fi toggle)"
+        )
+    }
+
+    /** Separate explicit Mobile Data ON / OFF action */
+    fun setMobileData(context: Context, enable: Boolean): ActionResult {
+        if (hasWriteSecureSettings(context)) {
+            val ok = runCatching {
+                Settings.Global.putInt(context.contentResolver, "mobile_data", if (enable) 1 else 0)
+            }.isSuccess
+            if (ok) return ActionResult(true, "Mobile data turned ${if (enable) "ON" else "OFF"}")
+        }
+        runCatching {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            } else {
+                Intent(Settings.ACTION_DATA_ROAMING_SETTINGS)
+            }
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        return ActionResult(
+            false,
+            "Opened Data panel to turn ${if (enable) "ON" else "OFF"} (needs ADB WRITE_SECURE_SETTINGS for silent toggle)"
+        )
+    }
+
+    /** Separate explicit Location (GPS) ON / OFF action */
+    fun setLocationEnabled(context: Context, enable: Boolean): ActionResult {
+        if (isLocationServiceEnabled(context) == enable) {
+            return ActionResult(true, "Location is already ${if (enable) "ON" else "OFF"}")
+        }
+        if (hasWriteSecureSettings(context)) {
+            val ok = runCatching {
+                @Suppress("DEPRECATION")
+                val mode = if (enable) Settings.Secure.LOCATION_MODE_HIGH_ACCURACY else Settings.Secure.LOCATION_MODE_OFF
+                @Suppress("DEPRECATION")
+                Settings.Secure.putInt(context.contentResolver, Settings.Secure.LOCATION_MODE, mode)
+            }.isSuccess
+            if (ok && isLocationServiceEnabled(context) == enable) {
+                return ActionResult(true, "Location turned ${if (enable) "ON" else "OFF"}")
+            }
+        }
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        return ActionResult(
+            false,
+            "Opened Location settings to turn ${if (enable) "ON" else "OFF"} (needs ADB WRITE_SECURE_SETTINGS for silent toggle)"
+        )
     }
 
     fun getBatteryInfo(context: Context): Pair<Int, Boolean> {
@@ -268,6 +370,11 @@ object DeviceControlHelper {
         return uiMode.currentModeType == Configuration.UI_MODE_TYPE_CAR
     }
 
+    /**
+     * Builds a FULL real-time DeviceSnapshot populating Wi-Fi, Mobile Data, Airplane,
+     * Power Saver, Dark Mode, Active Modes, Notifications, Battery, Audio, and Screen state.
+     */
+    @SuppressLint("MissingPermission")
     fun buildCurrentSnapshot(
         context: Context,
         eventType: ConditionType,
@@ -276,26 +383,66 @@ object DeviceControlHelper {
         isHeadphones: Boolean = false,
         isBatteryLowEvent: Boolean = false,
         smsSender: String = "",
-        smsBody: String = ""
+        smsBody: String = "",
+        notificationText: String = "",
+        activeModeNames: Set<String> = emptySet(),
+        openedAppPackage: String = "",
+        callState: String = ""
     ): DeviceSnapshot {
         val (pct, charging) = getBatteryInfo(context)
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val wifiConnected = isWifiConnected(context)
+
+        val hasLoc = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val ssid = if (wifiConnected && hasLoc) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                wm?.connectionInfo?.ssid.orEmpty()
+                    .removePrefix("\"").removeSuffix("\"")
+                    .takeUnless { it.equals("<unknown ssid>", ignoreCase = true) }
+                    .orEmpty()
+            }.getOrDefault("")
+        } else ""
+
+        val airplaneOn = runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+        }.getOrDefault(false)
+        val mobileDataOn = runCatching {
+            Settings.Global.getInt(context.contentResolver, "mobile_data", 0) == 1
+        }.getOrDefault(false)
+        val darkModeOn = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
         return DeviceSnapshot(
             eventType = eventType,
             nowMillis = System.currentTimeMillis(),
             isAndroidAutoConnected = eventType == ConditionType.ANDROID_AUTO_CONNECTED || isAndroidAutoMode(context),
             bluetoothDeviceName = bluetoothName,
             bluetoothDeviceAddress = bluetoothAddress,
-            isWifiConnected = isWifiConnected(context),
+            isWifiConnected = wifiConnected,
+            isWifiOn = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false),
+            wifiSsid = ssid,
+            isAirplaneModeOn = airplaneOn,
+            isMobileDataOn = mobileDataOn,
             isHeadphonesConnected = isHeadphones || eventType == ConditionType.HEADPHONES_CONNECTED,
             isCharging = charging || eventType == ConditionType.CHARGING_CONNECTED,
             batteryPercent = pct,
             isBatteryLowEvent = isBatteryLowEvent,
+            isPowerSavingOn = power?.isPowerSaveMode == true,
+            isDarkModeOn = darkModeOn,
             ringerMode = audio.ringerMode,
             isScreenUnlocked = !keyguard.isKeyguardLocked,
             smsSender = smsSender,
-            smsBody = smsBody
+            smsBody = smsBody,
+            notificationText = notificationText,
+            activeModeNames = activeModeNames,
+            openedAppPackage = openedAppPackage,
+            callState = callState
         )
     }
 
@@ -322,14 +469,16 @@ object DeviceControlHelper {
         recipients: List<String>,
         includeBatteryAndTime: Boolean = true,
         ownerName: String = ""
-    ): String {
+    ): ActionResult {
         if (recipients.isEmpty()) {
-            return "Skipped SMS: no recipient number set"
+            return ActionResult(false, "SMS failed: no recipient number set")
         }
         val hasSms = ContextCompat.checkSelfPermission(
             context, Manifest.permission.SEND_SMS
         ) == PackageManager.PERMISSION_GRANTED
-        if (!hasSms) return "SEND_SMS permission not granted"
+        if (!hasSms) {
+            return ActionResult(false, "SMS failed: SEND_SMS permission not granted")
+        }
 
         val hasLoc = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_FINE_LOCATION
@@ -338,16 +487,14 @@ object DeviceControlHelper {
                 context, Manifest.permission.ACCESS_COARSE_LOCATION
             ) == PackageManager.PERMISSION_GRANTED
 
-        val loc: Location? = if (hasLoc) {
+        val gpsEnabled = isLocationServiceEnabled(context)
+        val loc: Location? = if (hasLoc && gpsEnabled) {
             fetchFreshOrLastLocation(context)
+        } else if (hasLoc) {
+            getBestLastKnownLocation(context)
         } else null
 
-        val header = if (ownerName.isNotBlank()) {
-            "PulseRoutines Alert ($ownerName)"
-        } else {
-            "PulseRoutines Alert"
-        }
-
+        val header = if (ownerName.isNotBlank()) "Route-in Alert ($ownerName)" else "Route-in Alert"
         val details = buildList {
             if (includeBatteryAndTime) {
                 val (battery, _) = getBatteryInfo(context)
@@ -359,40 +506,135 @@ object DeviceControlHelper {
                 val lat = String.format(Locale.US, "%.6f", loc.latitude)
                 val lng = String.format(Locale.US, "%.6f", loc.longitude)
                 val acc = if (loc.hasAccuracy()) " (±${loc.accuracy.toInt()}m)" else ""
-                add("Location$acc: https://maps.google.com/?q=$lat,$lng")
+                val stale = if (!gpsEnabled) " [GPS off, last known]" else ""
+                add("Location$acc$stale: https://maps.google.com/?q=$lat,$lng")
             } else {
-                add("GPS unavailable right now (turn on Location)")
+                add(
+                    when {
+                        !hasLoc -> "Location permission missing"
+                        !gpsEnabled -> "Phone Location/GPS is turned OFF"
+                        else -> "GPS fix unavailable right now"
+                    }
+                )
             }
         }
         val message = "$header | ${details.joinToString(" | ")}"
 
         return try {
-            val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                SmsManager.getDefault()
-            }
+            val smsManager = resolveSmsManager(context)
             val parts = smsManager.divideMessage(message)
-            var sentCount = 0
-            recipients.forEach { number ->
-                runCatching {
-                    if (parts.size > 1) {
-                        smsManager.sendMultipartTextMessage(number, null, parts, null, null)
-                    } else {
-                        smsManager.sendTextMessage(number, null, message, null, null)
-                    }
-                    sentCount++
+            val failures = mutableListOf<String>()
+            var sentOkCount = 0
+
+            for (number in recipients) {
+                val status = sendSmsAwaitCarrierResult(context, smsManager, number, message, parts)
+                if (status == null) {
+                    sentOkCount++
+                } else {
+                    failures.add("$number: $status")
                 }
             }
-            if (sentCount > 0) {
-                "Location SMS sent to $sentCount number${if (sentCount == 1) "" else "s"}"
+
+            val gpsNote = when {
+                loc != null && gpsEnabled -> "with live GPS"
+                loc != null -> "with last-known GPS (GPS OFF)"
+                !hasLoc -> "(NO Location permission)"
+                !gpsEnabled -> "(GPS is OFF!)"
+                else -> "(GPS fix unavailable)"
+            }
+
+            if (sentOkCount > 0 && failures.isEmpty()) {
+                ActionResult(
+                    ok = loc != null,
+                    message = "SMS sent to $sentOkCount number${if (sentOkCount == 1) "" else "s"} $gpsNote"
+                )
+            } else if (sentOkCount > 0) {
+                ActionResult(false, "Sent $sentOkCount, failed ${failures.joinToString(", ")}")
             } else {
-                "Failed to send SMS"
+                ActionResult(false, "SMS rejected: ${failures.joinToString(", ").ifBlank { "carrier error" }}")
             }
         } catch (e: Exception) {
-            "SMS failed: ${e.message ?: "error"}"
+            ActionResult(false, "SMS failed: ${e.message ?: "error"}")
         }
+    }
+
+    private fun resolveSmsManager(context: Context): SmsManager {
+        val defaultSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val base = context.getSystemService(SmsManager::class.java)
+            if (defaultSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                base.createForSubscriptionId(defaultSubId)
+            } else base
+        } else {
+            @Suppress("DEPRECATION")
+            if (defaultSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                SmsManager.getSmsManagerForSubscriptionId(defaultSubId)
+            } else {
+                SmsManager.getDefault()
+            }
+        }
+    }
+
+    /**
+     * Waits up to 10s for Android's actual carrier sent-status callback so Route-in
+     * reports REAL SMS success or exact failure reason (NO_SERVICE, RADIO_OFF, etc.).
+     */
+    private suspend fun sendSmsAwaitCarrierResult(
+        context: Context,
+        smsManager: SmsManager,
+        number: String,
+        message: String,
+        parts: ArrayList<String>
+    ): String? {
+        val reqCode = smsReqCounter.incrementAndGet()
+        val actionName = "com.pulseroutines.app.SMS_SENT_$reqCode"
+        val sentIntent = PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            Intent(actionName).setPackage(context.packageName),
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val result = withTimeoutOrNull(10_000L) {
+            suspendCancellableCoroutine<String?> { cont ->
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(c: Context?, intent: Intent?) {
+                        runCatching { context.unregisterReceiver(this) }
+                        val err = when (resultCode) {
+                            Activity.RESULT_OK -> null
+                            SmsManager.RESULT_ERROR_NO_SERVICE -> "No cellular service"
+                            SmsManager.RESULT_ERROR_RADIO_OFF -> "Radio/Airplane mode ON"
+                            SmsManager.RESULT_ERROR_NULL_PDU -> "Null PDU"
+                            SmsManager.RESULT_ERROR_GENERIC_FAILURE -> "Carrier rejected (check balance/SIM)"
+                            else -> "SMS error ($resultCode)"
+                        }
+                        if (cont.isActive) cont.resume(err)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.registerReceiver(receiver, IntentFilter(actionName), Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    context.registerReceiver(receiver, IntentFilter(actionName))
+                }
+                cont.invokeOnCancellation { runCatching { context.unregisterReceiver(receiver) } }
+
+                runCatching {
+                    if (parts.size > 1) {
+                        val sentIntents = ArrayList<PendingIntent>(parts.size).apply {
+                            repeat(parts.size - 1) { add(sentIntent) }
+                            add(sentIntent)
+                        }
+                        smsManager.sendMultipartTextMessage(number, null, parts, sentIntents, null)
+                    } else {
+                        smsManager.sendTextMessage(number, null, message, sentIntent, null)
+                    }
+                }.onFailure { ex ->
+                    runCatching { context.unregisterReceiver(receiver) }
+                    if (cont.isActive) cont.resume(ex.message ?: "send exception")
+                }
+            }
+        }
+        return result
     }
 
     @SuppressLint("MissingPermission")
@@ -411,8 +653,8 @@ object DeviceControlHelper {
                 else -> null
             }
             if (provider != null) {
-                val fresh = kotlinx.coroutines.withTimeoutOrNull(6_000L) {
-                    kotlinx.coroutines.suspendCancellableCoroutine<Location?> { cont ->
+                val fresh = withTimeoutOrNull(7_000L) {
+                    suspendCancellableCoroutine<Location?> { cont ->
                         val cancelSignal = android.os.CancellationSignal()
                         cont.invokeOnCancellation { cancelSignal.cancel() }
                         runCatching {
@@ -421,10 +663,10 @@ object DeviceControlHelper {
                                 cancelSignal,
                                 ContextCompat.getMainExecutor(context)
                             ) { location ->
-                                if (cont.isActive) cont.resumeWith(Result.success(location))
+                                if (cont.isActive) cont.resume(location)
                             }
                         }.onFailure {
-                            if (cont.isActive) cont.resumeWith(Result.success(null))
+                            if (cont.isActive) cont.resume(null)
                         }
                     }
                 }

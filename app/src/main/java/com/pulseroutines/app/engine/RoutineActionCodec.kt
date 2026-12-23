@@ -34,7 +34,10 @@ object RoutineActionCodec {
         return raw.split(ITEM_SEP).mapNotNull { chunk ->
             val parts = chunk.split(FIELD_SEP)
             if (parts.size < 7) return@mapNotNull null
-            val type = runCatching { ActionType.valueOf(parts[0]) }.getOrNull() ?: return@mapNotNull null
+            val type = when (parts[0]) {
+                "TOGGLE_WIFI_DATA" -> ActionType.TOGGLE_WIFI
+                else -> runCatching { ActionType.valueOf(parts[0]) }.getOrNull()
+            } ?: return@mapNotNull null
             RoutineAction(
                 type = type,
                 durationSeconds = parts[1].toIntOrNull() ?: 2,

@@ -404,6 +404,9 @@ fun RoutineEditorSheet(
                                 it.intValue == LocationSmsResolver.MODE_PREDEFINED &&
                                 LocationSmsResolver.parsePhoneList(it.textValue).isEmpty()
                         } -> errorMessage = "Enter at least one recipient phone number for Send live location SMS (or choose SMS sender)."
+                        conditions.any {
+                            it.type == ConditionType.SMS_KEYWORD && it.secretHash.isBlank()
+                        } -> errorMessage = "Enter a secret passphrase for your Message received condition."
                         else -> {
                             onSave(
                                 Routine(
@@ -462,19 +465,28 @@ fun RoutineEditorSheet(
                     ActionType.DELAY -> 2
                     ActionType.PLAY_SIREN -> 120
                     ActionType.RECORD_AUDIO -> 30
-                    ActionType.RECORD_VIDEO -> 20
+                    ActionType.RECORD_VIDEO -> 15
                     else -> 0
                 }
                 val defaultInt = when (type) {
                     ActionType.SET_BRIGHTNESS -> 25
                     ActionType.SET_RINGER_MODE -> 1
                     ActionType.TOGGLE_FLASHLIGHT -> 2
+                    ActionType.RECORD_VIDEO -> 0 // 0 = Rear, 1 = Front
+                    ActionType.TAKE_PHOTO -> 0 // 0 = Rear, 1 = Front
                     ActionType.SEND_LIVE_LOCATION -> LocationSmsResolver.MODE_PREDEFINED
                     else -> 100
                 }
                 val defaultLabel = when (type) {
                     ActionType.SEND_LIVE_LOCATION -> LocationSmsResolver.summarizeLabel(defaultInt, "")
                     ActionType.TOGGLE_FLASHLIGHT -> "Toggle flashlight"
+                    ActionType.RECORD_VIDEO -> "Record 15s (Rear Cam)"
+                    ActionType.TAKE_PHOTO -> "Take photo (Rear Cam)"
+                    ActionType.RECORD_AUDIO -> "Record audio (30s)"
+                    ActionType.TOGGLE_WIFI -> "Turn Wi-Fi ON"
+                    ActionType.TOGGLE_MOBILE_DATA -> "Turn Mobile Data ON"
+                    ActionType.TOGGLE_LOCATION -> "Turn Location ON"
+                    ActionType.TOGGLE_BATTERY_SAVER -> "Turn Power Saving ON"
                     else -> type.displayName
                 }
                 actions.add(
@@ -482,6 +494,7 @@ fun RoutineEditorSheet(
                         type = type,
                         durationSeconds = defaultSec,
                         intValue = defaultInt,
+                        boolValue = true,
                         label = defaultLabel
                     )
                 )
@@ -913,11 +926,45 @@ private fun ConditionCard(
                 Text("Tip: Background GPS geofencing requires 'Allow all the time' location access.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
 
-            ConditionType.NOTIFICATION_RECEIVED, ConditionType.NFC_TAGGED -> {
+            ConditionType.NOTIFICATION_RECEIVED -> {
+                val context = LocalContext.current
+                val notifEnabled = com.pulseroutines.app.engine.DeviceControlHelper.isNotificationListenerEnabled(context)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (notifEnabled) androidx.compose.ui.graphics.Color(0xFF16A34A).copy(alpha = 0.14f) else colors.errorContainer)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (notifEnabled) "✓ Notification Access ON" else "⚠ Notification Access required",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (notifEnabled) androidx.compose.ui.graphics.Color(0xFF16A34A) else colors.error,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (!notifEnabled) {
+                        TextButton(onClick = { com.pulseroutines.app.engine.DeviceControlHelper.openNotificationListenerSettings(context) }) {
+                            Text("Enable")
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = cond.textParam,
                     onValueChange = { onUpdate(cond.copy(textParam = it)) },
-                    label = { Text(if (cond.type == ConditionType.NFC_TAGGED) "NFC tag ID or name" else "App name or keyword") },
+                    label = { Text("App name or keyword (e.g., WhatsApp, SOS)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ConditionType.NFC_TAGGED -> {
+                OutlinedTextField(
+                    value = cond.textParam,
+                    onValueChange = { onUpdate(cond.copy(textParam = it)) },
+                    label = { Text("NFC tag ID or name") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -934,10 +981,15 @@ private fun ConditionCard(
                             onUpdate(cond.copy(secretSalt = salt, secretHash = CryptoVault.hashSecret(it, salt)))
                         }
                     },
-                    label = { Text(if (cond.secretHash.isBlank()) "Secret passphrase" else "Passphrase saved (type to replace)") },
+                    label = { Text(if (cond.secretHash.isBlank()) "Secret passphrase (required)" else "Passphrase saved (type to replace)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Exact case match (e.g., FINDME ≠ findme). Punctuation around the keyword is ignored.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = sendersDraft,
@@ -1062,18 +1114,135 @@ private fun ActionCard(
                 }
             }
 
-            ActionType.DELAY, ActionType.PLAY_SIREN, ActionType.RECORD_AUDIO, ActionType.RECORD_VIDEO -> {
+            ActionType.DELAY, ActionType.PLAY_SIREN -> {
+                val presets = if (action.type == ActionType.DELAY) listOf(1, 2, 5, 10, 30) else listOf(15, 30, 60, 120, 180)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { sec ->
+                        val active = action.durationSeconds == sec
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .bouncyClick { onUpdate(action.copy(durationSeconds = sec, label = "${action.type.displayName} (${sec}s)")) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("${sec}s", style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = action.durationSeconds.toString(),
                     onValueChange = { raw ->
                         val sec = (raw.filter { it.isDigit() }.toIntOrNull() ?: 1).coerceIn(1, 300)
                         onUpdate(action.copy(durationSeconds = sec))
                     },
-                    label = { Text("Duration (seconds)") },
+                    label = { Text("Custom duration (seconds)") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            ActionType.RECORD_AUDIO -> {
+                Text("Recording duration", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 15, 30, 60, 120, 300).forEach { sec ->
+                        val active = action.durationSeconds == sec
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .bouncyClick { onUpdate(action.copy(durationSeconds = sec, label = "Record audio (${sec}s)")) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(if (sec >= 60) "${sec / 60}m" else "${sec}s", style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = action.durationSeconds.toString(),
+                    onValueChange = { raw ->
+                        val sec = (raw.filter { it.isDigit() }.toIntOrNull() ?: 15).coerceIn(5, 300)
+                        onUpdate(action.copy(durationSeconds = sec, label = "Record audio (${sec}s)"))
+                    },
+                    label = { Text("Custom audio duration (5–300 sec)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ActionType.RECORD_VIDEO -> {
+                val isFront = action.intValue == 1
+                Text("Select camera lens", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Rear Camera", 1 to "Front Camera").forEach { (lens, label) ->
+                        val active = action.intValue == lens
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .bouncyClick {
+                                    onUpdate(action.copy(intValue = lens, label = "Video ${action.durationSeconds}s ($label)"))
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text("Video duration", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 30, 60, 120).forEach { sec ->
+                        val active = action.durationSeconds == sec
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .bouncyClick {
+                                    val lensLabel = if (isFront) "Front" else "Rear"
+                                    onUpdate(action.copy(durationSeconds = sec, label = "Video ${sec}s ($lensLabel Cam)"))
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(if (sec >= 60) "${sec / 60}m" else "${sec}s", style = MaterialTheme.typography.labelSmall, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = action.durationSeconds.toString(),
+                    onValueChange = { raw ->
+                        val sec = (raw.filter { it.isDigit() }.toIntOrNull() ?: 15).coerceIn(3, 180)
+                        val lensLabel = if (isFront) "Front" else "Rear"
+                        onUpdate(action.copy(durationSeconds = sec, label = "Video ${sec}s ($lensLabel Cam)"))
+                    },
+                    label = { Text("Custom video duration (3–180 sec)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            ActionType.TAKE_PHOTO -> {
+                Text("Select camera lens", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Rear Camera", 1 to "Front Camera").forEach { (lens, label) ->
+                        val active = action.intValue == lens
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) colors.primary else colors.surfaceVariant)
+                                .bouncyClick { onUpdate(action.copy(intValue = lens, label = "Photo ($label)")) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
             }
 
             ActionType.SET_VOLUME, ActionType.SET_BRIGHTNESS -> {
@@ -1098,7 +1267,7 @@ private fun ActionCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (selected) colors.primary else colors.surfaceVariant)
-                                .clickable { onUpdate(action.copy(intValue = m, label = label)) }
+                                .bouncyClick { onUpdate(action.copy(intValue = m, label = label)) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(label, color = if (selected) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -1116,7 +1285,7 @@ private fun ActionCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (selected) colors.primary else colors.surfaceVariant)
-                                .clickable { onUpdate(action.copy(intValue = m, label = "Flashlight $label")) }
+                                .bouncyClick { onUpdate(action.copy(intValue = m, label = "Flashlight $label")) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(label, color = if (selected) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -1125,14 +1294,74 @@ private fun ActionCard(
                 }
             }
 
-            ActionType.TOGGLE_DND -> {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (action.boolValue) "Turn ON" else "Turn OFF", color = colors.onSurfaceVariant)
-                    Switch(checked = action.boolValue, onCheckedChange = { onUpdate(action.copy(boolValue = it)) })
+            ActionType.TOGGLE_WIFI, ActionType.TOGGLE_MOBILE_DATA, ActionType.TOGGLE_LOCATION,
+            ActionType.TOGGLE_BATTERY_SAVER, ActionType.TOGGLE_DND -> {
+                val targetName = when (action.type) {
+                    ActionType.TOGGLE_WIFI -> "Wi-Fi"
+                    ActionType.TOGGLE_MOBILE_DATA -> "Mobile Data"
+                    ActionType.TOGGLE_LOCATION -> "Location"
+                    ActionType.TOGGLE_BATTERY_SAVER -> "Power Saving"
+                    else -> "Do Not Disturb"
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(true to "Turn ON", false to "Turn OFF").forEach { (turnOn, label) ->
+                        val selected = action.boolValue == turnOn
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) colors.primary else colors.surfaceVariant)
+                                .bouncyClick {
+                                    onUpdate(
+                                        action.copy(
+                                            boolValue = turnOn,
+                                            label = "$targetName ${if (turnOn) "ON" else "OFF"}"
+                                        )
+                                    )
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
             ActionType.SEND_LIVE_LOCATION -> {
+                val ctx = LocalContext.current
+                val hasSms = androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.SEND_SMS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val hasLoc = androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx, android.Manifest.permission.ACCESS_FINE_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val gpsOn = com.pulseroutines.app.engine.DeviceControlHelper.isLocationServiceEnabled(ctx)
+                val issues = buildList {
+                    if (!hasSms) add("SEND_SMS permission missing")
+                    if (!hasLoc) add("Location permission missing")
+                    if (!gpsOn) add("Phone GPS/Location is OFF")
+                }
+                if (issues.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.errorContainer)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "⚠ ${issues.joinToString(" • ")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.error
+                        )
+                    }
+                }
+
                 val safeMode = if (action.intValue in 0..2) action.intValue else LocationSmsResolver.MODE_PREDEFINED
                 Text(
                     text = "Send location & details to:",
@@ -1154,7 +1383,7 @@ private fun ActionCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(if (selected) colors.primary else colors.surfaceVariant)
-                                .clickable {
+                                .bouncyClick {
                                     onUpdate(
                                         action.copy(
                                             intValue = mode,

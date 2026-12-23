@@ -531,6 +531,33 @@ fun SettingsScreen(
             }
         }
 
+        // Notification Access Card (needed for "Notification received" IF triggers!)
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val notifOk = com.pulseroutines.app.engine.DeviceControlHelper.isNotificationListenerEnabled(ctx)
+            FrostedGlassCard(onClick = { com.pulseroutines.app.engine.DeviceControlHelper.openNotificationListenerSettings(ctx) }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SettingHeaderRow(
+                            title = if (notifOk) "Notification Access: ON" else "Enable Notification Access",
+                            infoTitle = "Notification Trigger Access",
+                            infoText = "Android requires you to enable Notification Access once so Route-in can detect incoming app notifications (WhatsApp, Messages, etc.) and trigger your routines."
+                        )
+                        Text(
+                            text = if (notifOk) "Listening locally for Notification received triggers" else "Tap to turn ON so Notification triggers actually fire",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (notifOk) Color(0xFF16A34A) else glass.coralBg
+                        )
+                    }
+                    Text(if (notifOk) "Manage" else "Open", style = MaterialTheme.typography.labelLarge, color = glass.coralBg)
+                }
+            }
+        }
+
         // Hardware Sensors Inspector
         item {
             FrostedGlassCard(onClick = { showSensorsList = !showSensorsList }) {
@@ -570,16 +597,20 @@ fun SettingsScreen(
             }
         }
 
-        // Private Recordings Vault
+        // Private Recordings & Photos Vault
         if (recordings.isNotEmpty()) {
             item {
-                Text("PRIVATE RECORDINGS (${recordings.size})", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text("PRIVATE VAULT (${recordings.size})", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             items(recordings, key = { it.absolutePath }) { clip ->
-                FrostedGlassCard(contentPadding = 12.dp, onClick = { if (!clip.isVideo) onPlayClip(clip) }) {
+                FrostedGlassCard(contentPadding = 12.dp, onClick = { onPlayClip(clip) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = if (clip.isVideo) Icons.Rounded.Videocam else Icons.Rounded.AudioFile,
+                            imageVector = when {
+                                clip.isVideo -> Icons.Rounded.Videocam
+                                clip.isPhoto -> Icons.Rounded.PhoneAndroid
+                                else -> Icons.Rounded.AudioFile
+                            },
                             contentDescription = null,
                             tint = glass.coralBg
                         )
@@ -587,12 +618,15 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(clip.fileName, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                             val kb = (clip.sizeBytes / 1024L).coerceAtLeast(1L)
-                            Text("$kb KB • Private vault", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                        }
-                        if (!clip.isVideo) {
-                            IconButton(onClick = { onPlayClip(clip) }) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = glass.coralBg)
+                            val kind = when {
+                                clip.isVideo -> "Video"
+                                clip.isPhoto -> "Photo"
+                                else -> "Audio"
                             }
+                            Text("$kind • $kb KB • Tap to open", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { onPlayClip(clip) }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Open", tint = glass.coralBg)
                         }
                         IconButton(onClick = { onDeleteClip(clip) }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = colors.onSurfaceVariant)

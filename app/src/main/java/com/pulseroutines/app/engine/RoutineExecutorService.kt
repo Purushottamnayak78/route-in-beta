@@ -68,138 +68,149 @@ class RoutineExecutorService : Service() {
         triggerLabel: String,
         replyPhone: String
     ) {
-        val summaryParts = mutableListOf<String>()
+        val results = mutableListOf<DeviceControlHelper.ActionResult>()
         app.routineRepository.markTriggered(routine.id)
         val profile = app.vaultPreferences.getLostModeProfile()
 
         for (action in routine.actions) {
             updateNotification(routine.name, action.label.ifBlank { action.type.displayName })
-            when (action.type) {
-                ActionType.DELAY -> {
-                    val waitSec = action.durationSeconds.coerceIn(1, 300)
-                    delay(waitSec * 1000L)
-                    summaryParts.add("Waited ${waitSec}s")
-                }
+            val res = runCatching {
+                when (action.type) {
+                    ActionType.DELAY -> {
+                        val waitSec = action.durationSeconds.coerceIn(1, 300)
+                        delay(waitSec * 1000L)
+                        DeviceControlHelper.ActionResult(true, "Waited ${waitSec}s")
+                    }
 
-                ActionType.PLAY_AUDIO_STANDALONE -> {
-                    val ok = StandaloneAudioPlayer.playAndWait(this, action.uriString, action.boolValue)
-                    summaryParts.add(if (ok) "Played standalone audio" else "No audio file picked")
-                }
+                    ActionType.PLAY_AUDIO_STANDALONE -> {
+                        val ok = StandaloneAudioPlayer.playAndWait(this, action.uriString, action.boolValue)
+                        DeviceControlHelper.ActionResult(ok, if (ok) "Played standalone audio" else "No audio file picked")
+                    }
 
-                ActionType.PLAY_SIREN -> {
-                    val sec = action.durationSeconds.coerceIn(5, 300)
-                    updateNotification("Emergency Siren", "${sec}s • Tap Stop to silence")
-                    SirenGenerator.playSiren(this, sec)
-                    summaryParts.add("Siren (${sec}s)")
-                }
+                    ActionType.PLAY_SIREN -> {
+                        val sec = action.durationSeconds.coerceIn(5, 300)
+                        updateNotification("Emergency Siren", "${sec}s • Tap Stop to silence")
+                        SirenGenerator.playSiren(this, sec)
+                        DeviceControlHelper.ActionResult(true, "Siren (${sec}s)")
+                    }
 
-                ActionType.SET_VOLUME -> {
-                    summaryParts.add(DeviceControlHelper.setVolumePercent(this, action.intValue))
-                }
+                    ActionType.SET_VOLUME -> DeviceControlHelper.setVolumePercent(this, action.intValue)
 
-                ActionType.SET_RINGER_MODE -> {
-                    summaryParts.add(DeviceControlHelper.setRingerMode(this, action.intValue))
-                }
+                    ActionType.SET_RINGER_MODE -> DeviceControlHelper.setRingerMode(this, action.intValue)
 
-                ActionType.SPEAK_TEXT -> {
-                    speakAndWait(action.textValue.ifBlank { routine.name })
-                    summaryParts.add("Spoke TTS")
-                }
+                    ActionType.SPEAK_TEXT -> {
+                        speakAndWait(action.textValue.ifBlank { routine.name })
+                        DeviceControlHelper.ActionResult(true, "Spoke TTS")
+                    }
 
-                ActionType.SEND_LIVE_LOCATION -> {
-                    val recipients = LocationSmsResolver.resolveRecipients(
-                        mode = action.intValue,
-                        predefinedRaw = action.textValue,
-                        triggeringSmsSender = replyPhone,
-                        fallbackLostModePhone = profile.contactPhone
-                    )
-                    summaryParts.add(
+                    ActionType.SEND_LIVE_LOCATION -> {
+                        val recipients = LocationSmsResolver.resolveRecipients(
+                            mode = action.intValue,
+                            predefinedRaw = action.textValue,
+                            triggeringSmsSender = replyPhone,
+                            fallbackLostModePhone = profile.contactPhone
+                        )
                         DeviceControlHelper.sendLiveLocationSms(
                             context = this,
                             recipients = recipients,
                             includeBatteryAndTime = action.boolValue,
                             ownerName = profile.ownerName
                         )
-                    )
-                }
+                    }
 
-                ActionType.LOCK_SCREEN -> {
-                    val ok = DeviceControlHelper.lockScreen(this)
-                    summaryParts.add(if (ok) "Locked screen" else "Lock needs Device Admin")
-                }
+                    ActionType.LOCK_SCREEN -> {
+                        val ok = DeviceControlHelper.lockScreen(this)
+                        DeviceControlHelper.ActionResult(ok, if (ok) "Locked screen" else "Lock needs Device Admin")
+                    }
 
-                ActionType.SET_LOST_WALLPAPER -> {
-                    val ok = WallpaperHelper.applyLostModeWallpaper(this, profile)
-                    if (ok) app.vaultPreferences.setHasWallpaperBackup(WallpaperHelper.hasBackup(this))
-                    summaryParts.add(if (ok) "Lost wallpaper set" else "Wallpaper failed")
-                }
+                    ActionType.SET_LOST_WALLPAPER -> {
+                        val ok = WallpaperHelper.applyLostModeWallpaper(this, profile)
+                        if (ok) app.vaultPreferences.setHasWallpaperBackup(WallpaperHelper.hasBackup(this))
+                        DeviceControlHelper.ActionResult(ok, if (ok) "Lost wallpaper set" else "Wallpaper failed")
+                    }
 
-                ActionType.SHOW_LOST_SCREEN -> {
-                    app.vaultPreferences.setLostModeActive(true)
-                    startActivity(LostModeActivity.createIntent(this))
-                    summaryParts.add("Return card shown")
-                }
+                    ActionType.SHOW_LOST_SCREEN -> {
+                        app.vaultPreferences.setLostModeActive(true)
+                        startActivity(LostModeActivity.createIntent(this))
+                        DeviceControlHelper.ActionResult(true, "Return card shown")
+                    }
 
-                ActionType.RECORD_AUDIO -> {
-                    val sec = action.durationSeconds.coerceIn(5, 180)
-                    updateNotification("Recording Audio", "Saving ${sec}s private clip")
-                    summaryParts.add(MediaVaultRecorder.recordAudioClip(this, sec))
-                }
+                    ActionType.RECORD_AUDIO -> {
+                        val sec = action.durationSeconds.coerceIn(5, 300)
+                        updateNotification("Recording Audio", "Saving ${sec}s private clip")
+                        MediaVaultRecorder.recordAudioClip(this, sec)
+                    }
 
-                ActionType.RECORD_VIDEO -> {
-                    val sec = action.durationSeconds.coerceIn(5, 60)
-                    startActivity(VideoCaptureActivity.createIntent(this, sec))
-                    summaryParts.add("Opened video capture")
-                }
+                    ActionType.RECORD_VIDEO -> {
+                        val sec = action.durationSeconds.coerceIn(3, 180)
+                        val front = action.intValue == 1
+                        startActivity(VideoCaptureActivity.createVideoIntent(this, sec, front, routine.name))
+                        DeviceControlHelper.ActionResult(
+                            true,
+                            "Started ${sec}s ${if (front) "Front" else "Rear"} video"
+                        )
+                    }
 
-                ActionType.OPEN_APP -> {
-                    summaryParts.add(DeviceControlHelper.openApp(this, action.textValue))
-                }
+                    ActionType.TAKE_PHOTO -> {
+                        val front = action.intValue == 1
+                        startActivity(VideoCaptureActivity.createPhotoIntent(this, front, routine.name))
+                        DeviceControlHelper.ActionResult(
+                            true,
+                            "Started ${if (front) "Front" else "Rear"} photo capture"
+                        )
+                    }
 
-                ActionType.TOGGLE_FLASHLIGHT -> {
-                    val mode = if (action.intValue in 0..2) action.intValue else if (action.boolValue) 1 else 0
-                    val (ok, finalOn) = DeviceControlHelper.toggleFlashlightMode(this, mode)
-                    summaryParts.add(if (ok) "Flashlight ${if (finalOn) "ON" else "OFF"}" else "Flashlight unavailable")
-                }
+                    ActionType.OPEN_APP -> DeviceControlHelper.openApp(this, action.textValue)
 
-                ActionType.SET_BRIGHTNESS -> {
-                    summaryParts.add(DeviceControlHelper.setBrightnessPercent(this, action.intValue))
-                }
+                    ActionType.TOGGLE_FLASHLIGHT -> {
+                        val mode = if (action.intValue in 0..2) action.intValue else if (action.boolValue) 1 else 0
+                        val (ok, finalOn) = DeviceControlHelper.toggleFlashlightMode(this, mode)
+                        DeviceControlHelper.ActionResult(ok, if (ok) "Flashlight ${if (finalOn) "ON" else "OFF"}" else "Flashlight unavailable")
+                    }
 
-                ActionType.TOGGLE_BATTERY_SAVER -> {
-                    summaryParts.add(DeviceControlHelper.tryEnableBatterySaver(this))
-                }
+                    ActionType.SET_BRIGHTNESS -> DeviceControlHelper.setBrightnessPercent(this, action.intValue)
 
-                ActionType.TOGGLE_DND -> {
-                    summaryParts.add(DeviceControlHelper.toggleDnd(this, action.boolValue))
-                }
+                    ActionType.TOGGLE_BATTERY_SAVER -> DeviceControlHelper.tryEnableBatterySaver(this, action.boolValue)
 
-                ActionType.VIBRATE -> {
-                    DeviceControlHelper.vibrate(this)
-                    summaryParts.add("Vibrated")
-                }
+                    ActionType.TOGGLE_DND -> DeviceControlHelper.toggleDnd(this, action.boolValue)
 
-                ActionType.SHOW_NOTIFICATION -> {
-                    postAlertNotification(routine.name, action.textValue.ifBlank { "Routine executed." })
-                    summaryParts.add("Notification sent")
-                }
+                    ActionType.VIBRATE -> {
+                        DeviceControlHelper.vibrate(this)
+                        DeviceControlHelper.ActionResult(true, "Vibrated")
+                    }
 
-                ActionType.TOGGLE_WIFI_DATA -> {
-                    summaryParts.add(DeviceControlHelper.tryEnableWifiAndData(this))
-                }
+                    ActionType.SHOW_NOTIFICATION -> {
+                        postAlertNotification(routine.name, action.textValue.ifBlank { "Routine executed." })
+                        DeviceControlHelper.ActionResult(true, "Notification sent")
+                    }
 
-                ActionType.OPEN_BLUETOOTH_PANEL -> {
-                    summaryParts.add(DeviceControlHelper.openBluetoothSettings(this))
+                    ActionType.TOGGLE_WIFI -> DeviceControlHelper.setWifi(this, action.boolValue)
+
+                    ActionType.TOGGLE_MOBILE_DATA -> DeviceControlHelper.setMobileData(this, action.boolValue)
+
+                    ActionType.TOGGLE_LOCATION -> DeviceControlHelper.setLocationEnabled(this, action.boolValue)
+
+                    ActionType.OPEN_BLUETOOTH_PANEL -> DeviceControlHelper.openBluetoothSettings(this)
                 }
+            }.getOrElse { err ->
+                DeviceControlHelper.ActionResult(false, "${action.type.displayName} error: ${err.message ?: "failed"}")
             }
+            results.add(res)
         }
+
+        val allOk = results.isNotEmpty() && results.all { it.ok }
+        val summary = results.joinToString(" • ") { it.message }.ifBlank { "No actions configured" }
 
         app.routineRepository.logExecution(
             routineName = routine.name,
             triggerLabel = triggerLabel,
-            summary = summaryParts.joinToString(" • ").ifBlank { "Completed" },
-            isSuccess = true
+            summary = summary,
+            isSuccess = allOk
         )
+
+        if (!allOk) {
+            postAlertNotification("Action needed: ${routine.name}", summary)
+        }
     }
 
     private suspend fun speakAndWait(text: String) = suspendCancellableCoroutine { cont ->
@@ -207,7 +218,7 @@ class RoutineExecutorService : Service() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale.getDefault()
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pulse_tts")
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "routein_tts")
             }
             if (cont.isActive) cont.resume(Unit)
         }
@@ -216,7 +227,16 @@ class RoutineExecutorService : Service() {
 
     private fun startForegroundCompat(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(RUNNER_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            val ok = runCatching {
+                startForeground(
+                    RUNNER_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            }.isSuccess
+            if (!ok) {
+                runCatching { startForeground(RUNNER_NOTIFICATION_ID, notification) }
+            }
         } else {
             startForeground(RUNNER_NOTIFICATION_ID, notification)
         }
@@ -254,6 +274,7 @@ class RoutineExecutorService : Service() {
             .setSmallIcon(R.drawable.ic_pulse_notification)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()

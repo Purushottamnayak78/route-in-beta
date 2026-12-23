@@ -215,13 +215,35 @@ fun HistoryScreen(
                 items(executionLogs, key = { it.id }) { log ->
                     val time = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
                         .format(Date(log.timestampMillis))
+                    val badgeBg = if (log.isSuccess) Color(0xFF16A34A).copy(alpha = 0.14f) else colors.errorContainer
+                    val badgeFg = if (log.isSuccess) Color(0xFF16A34A) else colors.error
                     FrostedGlassCard(contentPadding = 14.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(log.routineName, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(badgeBg)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (log.isSuccess) "OK" else "ACTION NEEDED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeFg
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(log.routineName, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Text(log.triggerLabel, style = MaterialTheme.typography.labelMedium, color = glass.coralBg, modifier = Modifier.weight(1f))
                             Text(time, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
-                        Text(log.triggerLabel, style = MaterialTheme.typography.labelMedium, color = glass.coralBg)
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(log.summary, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                 }

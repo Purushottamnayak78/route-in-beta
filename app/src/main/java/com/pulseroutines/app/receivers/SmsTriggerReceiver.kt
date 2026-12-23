@@ -9,6 +9,7 @@ import com.pulseroutines.app.domain.model.ConditionType
 import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.engine.RoutineExecutorService
 import com.pulseroutines.app.engine.TriggerMatcher
+import com.pulseroutines.app.security.CryptoVault
 import kotlinx.coroutines.launch
 
 class SmsTriggerReceiver : BroadcastReceiver() {
@@ -25,22 +26,51 @@ class SmsTriggerReceiver : BroadcastReceiver() {
         val app = context.applicationContext as PulseRoutinesApp
         app.appScope.launch {
             try {
+                val all = app.routineRepository.getAllRoutinesOnce()
+                val activeModes = all.filter { it.isMode && it.isEnabled }.map { it.name }.toSet()
+
                 val snapshot = DeviceControlHelper.buildCurrentSnapshot(
                     context = app,
                     eventType = ConditionType.SMS_KEYWORD,
                     smsSender = sender,
-                    smsBody = body
+                    smsBody = body,
+                    activeModeNames = activeModes
                 )
-                app.routineRepository.getAllRoutinesOnce()
-                    .filter { TriggerMatcher.shouldTrigger(it, snapshot) }
-                    .forEach { routine ->
+
+                val smsRoutines = all.filter { r ->
+                    r.isEnabled && r.conditions.any { it.type == ConditionType.SMS_KEYWORD }
+                }
+
+                for (routine in smsRoutines) {
+                    if (TriggerMatcher.shouldTrigger(routine, snapshot)) {
                         RoutineExecutorService.startRoutine(
                             context = app,
                             routineId = routine.id,
-                            triggerLabel = "Secret SMS from $sender",
+                            triggerLabel = "SMS from $sender",
                             replyPhone = sender
                         )
+                    } else {
+                        // Log helpful diagnostic ONLY if passphrase matched (so normal SMS never spams history!)
+                        val smsConds = routine.conditions.filter { it.type == ConditionType.SMS_KEYWORD }
+                        val secretMatched = smsConds.any {
+                            CryptoVault.smsContainsSecret(body, it.secretSalt, it.secretHash)
+                        }
+                        if (secretMatched) {
+                            val senderAllowed = smsConds.any { CryptoVault.isSenderAllowed(sender, it.trustedSenders) }
+                            val reason = when {
+                                !senderAllowed -> "Sender $sender is not in trusted senders list"
+                                !TriggerMatcher.isCooldownElapsed(routine, snapshot.nowMillis) -> "Cooldown active — wait ${routine.cooldownSeconds}s"
+                                else -> "Another IF condition in this rule evaluated to FALSE"
+                            }
+                            app.routineRepository.logExecution(
+                                routineName = routine.name,
+                                triggerLabel = "SMS matched keyword (blocked)",
+                                summary = reason,
+                                isSuccess = false
+                            )
+                        }
                     }
+                }
             } finally {
                 pendingResult.finish()
             }
