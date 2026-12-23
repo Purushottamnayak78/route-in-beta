@@ -1,7 +1,7 @@
-# Route-in APK Download (v4.0.0)
+# Route-in APK Download (v4.1.0)
 
 Click **PulseRoutines-debug.apk** above and press **Download raw file**.
 
-- Seamless in-place upgrade from PulseRoutines v3.0.0
+- Seamless in-place upgrade from Route-in v4.0.0 / PulseRoutines v3.0.0
 - Min Android: 8.0 (API 26)
-- SHA-256: `c7ad06835112d6507a8402a7f18a71ba91081d25118df2fa3a98a1d38641c506`
+- SHA-256: `3aeae77e86c26382490f4d08195473d663fedd5e65a4fca6a5cf2aeaecebedf8`
