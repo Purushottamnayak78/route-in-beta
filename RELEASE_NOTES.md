@@ -1,16 +1,19 @@
-## Route-in v4.1.0 — Real Engine Fixes, Split Controls & Direct Camera2 Capture
+## Route-in v4.2.0 — Minimal Stacked UI, Nested History, Theme & Colors Studio
 
-### Major Functional Fixes
-- **Real Notification Trigger Listener**: Added `RouteInNotificationListenerService` so **Notification received** triggers actually fire from WhatsApp, Messages, and any installed app. Includes an **Enable Notification Access** status button right inside Settings and the condition card.
-- **Honest Execution Logs & Carrier SMS Verification**: `RoutineExecutorService` no longer marks failed or permission-blocked actions as "OK". **Send live location SMS** now waits for Android's real carrier `sentIntent` callback (reporting `OK`, `No cellular service`, `Radio/Airplane mode ON`, or `Carrier rejected`), explicitly warns when GPS/Location is OFF or permissions are missing, and shows crisp green **`OK`** vs red **`ACTION NEEDED`** badges in **History → Runs**.
-- **SMS Trigger Hardening**: Populates full live device state (`Wi-Fi`, `Mobile Data`, `Airplane`, `Power Saving`, `Dark Mode`, `Active Modes`) when evaluating SMS/Notification rules; strips punctuation around secret keywords (`URGENT! RESCUE42.`); requires a passphrase before saving; and logs diagnostic reasons if a keyword SMS is blocked by sender allowlist or cooldown.
-- **Separate Explicit ON / OFF Actions**:
-  - **Wi-Fi (On / Off)** — Android 8–9 direct toggle; Android 10+ opens Wi-Fi panel (honest OS note).
-  - **Mobile data (On / Off)** — Direct via `WRITE_SECURE_SETTINGS` (ADB) or opens Data panel.
-  - **Location / GPS (On / Off)** — Direct via `WRITE_SECURE_SETTINGS` (ADB) or opens Location settings.
-  - Legacy `TOGGLE_WIFI_DATA` actions migrate seamlessly to `TOGGLE_WIFI`.
-- **Direct Camera2 Video & Photo Capture + Audio Duration**:
-  - **Record video clip**: Choose **Rear / Front Camera** and **duration (`5s`, `10s`, `15s`, `30s`, `60s`, `120s` or custom 3–180s)** — auto-starts recording immediately with a live countdown and saves `.mp4` directly to the Private Vault.
-  - **Take photo**: New action with **Rear / Front Camera** picker — captures an upright JPEG directly to the Private Vault.
-  - **Record audio clip**: Quick duration chips (`5s`, `15s`, `30s`, `60s`, `120s`, `300s` or custom) verifying non-empty `.m4a` output.
-  - Tap saved **Photos, Videos, or Audio** inside **Settings → Private Vault** to open or play them!
+### What's New
+- **Profile Photo Replaces Settings Button**: Your ringed circular **Profile Photo** now sits in the top-right corner of Home — tap it to open **Profile & Settings**.
+- **Minimal Stacked Settings Hub**: Clean frosted-glass stacked card groups with crisp `1dp` dividers and rounded colored icon badges:
+  - **Profile Hero Card** with glowing accent ring & tap-to-edit (with EXIF-fixed crop/rotate photo editor).
+  - **Performance & Screen Speed Card** with **Performance mode** toggle `(i)` and real **Screen speed (`Phone decides` | `Fastest` | `60 Hz`)** refresh-rate selector (for S24 Ultra 120Hz!).
+  - **Make it yours**: **Looks**, **Theme & colors**, **Text & feel** (font size, haptics, click sound), **History & undo**, **Software update** (manual + 3-day auto-check), and **Backup & restore**.
+  - **System & security**: **Permissions & access** (incl. Notification Access & Force-Lock Admin), **Lost Mode**, **Sensors & Private Vault** (open saved photos/videos/audio), **Setup guide**, **Privacy & security**, and bottom **Developer Card (`Purushottam Nayak`)**.
+- **History & Editing Moved Inside Settings**: Stacked minimalist undo list with curved undo arrows (`↺`), soft accent titles (`Routine → Off`), relative timestamps (`2m ago • tap to undo`), plus a clean **Runs** tab showing green check / coral warning indicators.
+- **Ultra-Clean 2-Tab Bottom Island**: Simplified to **`Home | Routines`** + standalone accent gradient **`+` FAB** with dynamic liquid-light shimmer.
+- **Theme & Colors Studio**: Full UI customization with live top preview card:
+  - **Theme**: `System` | `Light` | `Dark` | **`Black`** (true OLED `#000000`)
+  - **Changing screens**: `Fade` | `Slide` | `None`
+  - **Reduce motion** toggle
+  - **Your light presets**: `Ocean`, `Coral`, `Aurora`, `Emerald`, `Amber`, `Mono` (live gradient swatches recolor the whole app!)
+  - **Smooth or bands** ambient backdrop style (`Smooth` | `Bands` | `Off`)
+  - **Card corners** (`Soft` | `Balanced` | `Crisp`) and **Glass glow intensity** slider (`0–100%`)
+  - **Whole Looks** 1-tap presets (`Ocean Black`, `Coral Frosted Light`, `Aurora Glass Dark`, `Pure Mono OLED`)

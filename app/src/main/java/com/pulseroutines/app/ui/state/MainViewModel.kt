@@ -10,12 +10,17 @@ import com.pulseroutines.app.PulseRoutinesApp
 import com.pulseroutines.app.data.local.ChangeHistoryEntity
 import com.pulseroutines.app.data.local.ExecutionLogEntity
 import com.pulseroutines.app.domain.model.AppSettingsPrefs
+import com.pulseroutines.app.domain.model.CardCornerStyle
 import com.pulseroutines.app.domain.model.ConnectedDevicesState
 import com.pulseroutines.app.domain.model.HardwareSensorInfo
 import com.pulseroutines.app.domain.model.InstalledAppRef
+import com.pulseroutines.app.domain.model.LightPreset
+import com.pulseroutines.app.domain.model.LightRenderStyle
 import com.pulseroutines.app.domain.model.LostModeProfile
 import com.pulseroutines.app.domain.model.PerformanceMode
 import com.pulseroutines.app.domain.model.Routine
+import com.pulseroutines.app.domain.model.ScreenSpeedMode
+import com.pulseroutines.app.domain.model.ScreenTransitionStyle
 import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.domain.model.VaultRecording
@@ -47,7 +52,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val vaultPrefs = app.vaultPreferences
 
     val themeMode: StateFlow<ThemeMode> = vaultPrefs.themeModeFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.LIGHT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.BLACK)
 
     val appSettings: StateFlow<AppSettingsPrefs> = vaultPrefs.appSettingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettingsPrefs())
@@ -140,6 +145,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPerformanceMode(mode: PerformanceMode) {
         viewModelScope.launch { vaultPrefs.savePerformanceMode(mode) }
+    }
+
+    fun setScreenTransition(style: ScreenTransitionStyle) {
+        viewModelScope.launch { vaultPrefs.saveScreenTransition(style) }
+    }
+
+    fun setScreenSpeed(speed: ScreenSpeedMode) {
+        viewModelScope.launch { vaultPrefs.saveScreenSpeed(speed) }
+    }
+
+    fun setLightPreset(preset: LightPreset) {
+        viewModelScope.launch { vaultPrefs.saveLightPreset(preset) }
+    }
+
+    fun setLightStyle(style: LightRenderStyle) {
+        viewModelScope.launch { vaultPrefs.saveLightStyle(style) }
+    }
+
+    fun setCardCornerStyle(style: CardCornerStyle) {
+        viewModelScope.launch { vaultPrefs.saveCardCornerStyle(style) }
+    }
+
+    fun setGlowIntensity(intensity: Float) {
+        viewModelScope.launch { vaultPrefs.saveGlowIntensity(intensity) }
+    }
+
+    fun applyWholeLook(
+        theme: ThemeMode,
+        preset: LightPreset,
+        lightStyle: LightRenderStyle,
+        corners: CardCornerStyle,
+        glow: Float,
+        label: String
+    ) {
+        viewModelScope.launch {
+            vaultPrefs.saveThemeMode(theme)
+            vaultPrefs.saveLightPreset(preset)
+            vaultPrefs.saveLightStyle(lightStyle)
+            vaultPrefs.saveCardCornerStyle(corners)
+            vaultPrefs.saveGlowIntensity(glow)
+            _toast.value = "Applied look: $label"
+        }
     }
 
     fun setAutoCheckUpdatesEnabled(enabled: Boolean) {

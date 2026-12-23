@@ -10,8 +10,13 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pulseroutines.app.domain.model.AppSettingsPrefs
+import com.pulseroutines.app.domain.model.CardCornerStyle
+import com.pulseroutines.app.domain.model.LightPreset
+import com.pulseroutines.app.domain.model.LightRenderStyle
 import com.pulseroutines.app.domain.model.LostModeProfile
 import com.pulseroutines.app.domain.model.PerformanceMode
+import com.pulseroutines.app.domain.model.ScreenSpeedMode
+import com.pulseroutines.app.domain.model.ScreenTransitionStyle
 import com.pulseroutines.app.domain.model.ThemeMode
 import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.security.KeystoreCipher
@@ -35,6 +40,12 @@ class VaultPreferences(private val context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val CLICK_SOUND_ENABLED = booleanPreferencesKey("click_sound_enabled")
         val PERFORMANCE_MODE = stringPreferencesKey("performance_mode")
+        val SCREEN_TRANSITION = stringPreferencesKey("screen_transition")
+        val SCREEN_SPEED = stringPreferencesKey("screen_speed")
+        val LIGHT_PRESET = stringPreferencesKey("light_preset")
+        val LIGHT_STYLE = stringPreferencesKey("light_style")
+        val CARD_CORNER_STYLE = stringPreferencesKey("card_corner_style")
+        val GLOW_INTENSITY = floatPreferencesKey("glow_intensity")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
@@ -45,19 +56,30 @@ class VaultPreferences(private val context: Context) {
     }
 
     val themeModeFlow: Flow<ThemeMode> = context.vaultDataStore.data.map { prefs ->
-        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
-        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.LIGHT)
+        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.BLACK.name
+        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.BLACK)
     }
 
     val appSettingsFlow: Flow<AppSettingsPrefs> = context.vaultDataStore.data.map { prefs ->
-        val themeRaw = prefs[Keys.THEME_MODE] ?: ThemeMode.LIGHT.name
+        val themeRaw = prefs[Keys.THEME_MODE] ?: ThemeMode.BLACK.name
         val perfRaw = prefs[Keys.PERFORMANCE_MODE] ?: PerformanceMode.PERFORMANCE.name
+        val transRaw = prefs[Keys.SCREEN_TRANSITION] ?: ScreenTransitionStyle.FADE.name
+        val speedRaw = prefs[Keys.SCREEN_SPEED] ?: ScreenSpeedMode.FASTEST.name
+        val presetRaw = prefs[Keys.LIGHT_PRESET] ?: LightPreset.OCEAN.name
+        val styleRaw = prefs[Keys.LIGHT_STYLE] ?: LightRenderStyle.SMOOTH.name
+        val cornerRaw = prefs[Keys.CARD_CORNER_STYLE] ?: CardCornerStyle.BALANCED.name
         AppSettingsPrefs(
-            themeMode = runCatching { ThemeMode.valueOf(themeRaw) }.getOrDefault(ThemeMode.LIGHT),
+            themeMode = runCatching { ThemeMode.valueOf(themeRaw) }.getOrDefault(ThemeMode.BLACK),
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.35f),
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             clickSoundEnabled = prefs[Keys.CLICK_SOUND_ENABLED] ?: true,
             performanceMode = runCatching { PerformanceMode.valueOf(perfRaw) }.getOrDefault(PerformanceMode.PERFORMANCE),
+            screenTransition = runCatching { ScreenTransitionStyle.valueOf(transRaw) }.getOrDefault(ScreenTransitionStyle.FADE),
+            screenSpeed = runCatching { ScreenSpeedMode.valueOf(speedRaw) }.getOrDefault(ScreenSpeedMode.FASTEST),
+            lightPreset = runCatching { LightPreset.valueOf(presetRaw) }.getOrDefault(LightPreset.OCEAN),
+            lightStyle = runCatching { LightRenderStyle.valueOf(styleRaw) }.getOrDefault(LightRenderStyle.SMOOTH),
+            cardCornerStyle = runCatching { CardCornerStyle.valueOf(cornerRaw) }.getOrDefault(CardCornerStyle.BALANCED),
+            glowIntensity = (prefs[Keys.GLOW_INTENSITY] ?: 0.72f).coerceIn(0f, 1f),
             autoCheckUpdatesEnabled = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L
@@ -111,6 +133,30 @@ class VaultPreferences(private val context: Context) {
 
     suspend fun savePerformanceMode(mode: PerformanceMode) {
         context.vaultDataStore.edit { prefs -> prefs[Keys.PERFORMANCE_MODE] = mode.name }
+    }
+
+    suspend fun saveScreenTransition(style: ScreenTransitionStyle) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.SCREEN_TRANSITION] = style.name }
+    }
+
+    suspend fun saveScreenSpeed(speed: ScreenSpeedMode) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.SCREEN_SPEED] = speed.name }
+    }
+
+    suspend fun saveLightPreset(preset: LightPreset) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.LIGHT_PRESET] = preset.name }
+    }
+
+    suspend fun saveLightStyle(style: LightRenderStyle) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.LIGHT_STYLE] = style.name }
+    }
+
+    suspend fun saveCardCornerStyle(style: CardCornerStyle) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.CARD_CORNER_STYLE] = style.name }
+    }
+
+    suspend fun saveGlowIntensity(intensity: Float) {
+        context.vaultDataStore.edit { prefs -> prefs[Keys.GLOW_INTENSITY] = intensity.coerceIn(0f, 1f) }
     }
 
     suspend fun saveAutoCheckUpdatesEnabled(enabled: Boolean) {

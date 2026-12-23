@@ -3,12 +3,50 @@ package com.pulseroutines.app.domain.model
 enum class ThemeMode(val displayName: String) {
     SYSTEM("System"),
     LIGHT("Light"),
-    DARK("Dark")
+    DARK("Dark"),
+    BLACK("Black")
+}
+
+enum class ScreenTransitionStyle(val displayName: String) {
+    FADE("Fade"),
+    SLIDE("Slide"),
+    NONE("None")
+}
+
+enum class ScreenSpeedMode(val displayName: String) {
+    AUTO("Phone decides"),
+    FASTEST("Fastest"),
+    HZ_60("60 Hz")
+}
+
+enum class LightPreset(
+    val displayName: String,
+    val primaryHex: Long,
+    val secondaryHex: Long
+) {
+    OCEAN("Ocean", 0xFF2563EB, 0xFF22D3EE),
+    CORAL("Coral", 0xFFF26649, 0xFFFF9F76),
+    AURORA("Aurora", 0xFF7C3AED, 0xFF22D3EE),
+    EMERALD("Emerald", 0xFF10B981, 0xFF34D399),
+    AMBER("Amber", 0xFFF59E0B, 0xFFF97316),
+    MONO("Mono", 0xFFE4E4E7, 0xFF71717A)
+}
+
+enum class LightRenderStyle(val displayName: String) {
+    SMOOTH("Smooth"),
+    BANDS("Bands"),
+    OFF("Off")
+}
+
+enum class CardCornerStyle(val displayName: String, val radiusDp: Int) {
+    SOFT("Soft", 26),
+    BALANCED("Balanced", 20),
+    CRISP("Crisp", 14)
 }
 
 enum class PerformanceMode(val displayName: String, val description: String) {
     PERFORMANCE("Performance", "Full 120Hz glass shimmer, orbs & bouncy springs"),
-    BATTERY_SAVER("Battery Saver", "Reduces animations, shimmer & blur to save power")
+    BATTERY_SAVER("Reduce motion", "Calmer, quicker animations to save battery")
 }
 
 enum class MatchMode(val label: String, val description: String) {
@@ -22,11 +60,17 @@ enum class ConditionJoiner(val label: String) {
 }
 
 data class AppSettingsPrefs(
-    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val themeMode: ThemeMode = ThemeMode.BLACK,
     val fontScale: Float = 1.0f,
     val hapticsEnabled: Boolean = true,
     val clickSoundEnabled: Boolean = true,
     val performanceMode: PerformanceMode = PerformanceMode.PERFORMANCE,
+    val screenTransition: ScreenTransitionStyle = ScreenTransitionStyle.FADE,
+    val screenSpeed: ScreenSpeedMode = ScreenSpeedMode.FASTEST,
+    val lightPreset: LightPreset = LightPreset.OCEAN,
+    val lightStyle: LightRenderStyle = LightRenderStyle.SMOOTH,
+    val cardCornerStyle: CardCornerStyle = CardCornerStyle.BALANCED,
+    val glowIntensity: Float = 0.72f,
     val autoCheckUpdatesEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val lastUpdateCheckMillis: Long = 0L

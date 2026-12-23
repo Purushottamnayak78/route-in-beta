@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,45 +107,37 @@ fun DashboardScreen(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top profile greeting row + top-right Settings gear icon
+        // Minimal top header: Route-in greeting on left, ringed Profile Photo button on right
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.bouncyClick(onClick = onOpenSettings),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ProfileAvatar(
-                        photoPath = profile.photoPath,
-                        name = profile.name,
-                        size = 44.dp
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RouteInLogoMark(size = 34.dp, animated = false)
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RouteInLogoMark(size = 15.dp, animated = false)
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Route-in",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = glass.coralBg
-                            )
-                        }
                         Text(
-                            text = profile.name.ifBlank { "Set up profile" },
+                            text = "Route-in",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.coralBg
+                        )
+                        Text(
+                            text = profile.name.ifBlank { "Welcome" },
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onBackground
                         )
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(glass.glassSurface)
                             .border(1.dp, glass.glassBorder, CircleShape)
@@ -157,12 +148,12 @@ fun DashboardScreen(
                             imageVector = Icons.Rounded.PhoneAndroid,
                             contentDescription = "Lost mode",
                             tint = colors.onBackground,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(glass.glassSurface)
                             .border(1.dp, glass.glassBorder, CircleShape)
@@ -173,24 +164,17 @@ fun DashboardScreen(
                             imageVector = Icons.AutoMirrored.Rounded.VolumeOff,
                             contentDescription = "Stop siren/audio",
                             tint = colors.onBackground,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(glass.inkTileBg)
-                            .bouncyClick(onClick = onOpenSettings),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = glass.inkTileFg,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    // Profile Photo replaces Settings gear icon — opens Profile & Settings
+                    ProfileAvatar(
+                        photoPath = profile.photoPath,
+                        name = profile.name,
+                        size = 42.dp,
+                        showAccentRing = true,
+                        modifier = Modifier.bouncyClick(scaleDown = 0.90f, onClick = onOpenSettings)
+                    )
                 }
             }
         }

@@ -1,11 +1,14 @@
 package com.pulseroutines.app
 
 import android.Manifest
+import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -56,6 +59,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pulseroutines.app.domain.model.PerformanceMode
 import com.pulseroutines.app.domain.model.Routine
+import com.pulseroutines.app.domain.model.ScreenSpeedMode
+import com.pulseroutines.app.domain.model.ScreenTransitionStyle
 import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.ui.components.FloatingGlassNavBar
 import com.pulseroutines.app.ui.components.FrostedBackdrop
@@ -69,6 +74,7 @@ import com.pulseroutines.app.ui.screens.LostModeScreen
 import com.pulseroutines.app.ui.screens.OnboardingScreen
 import com.pulseroutines.app.ui.screens.RoutinesScreen
 import com.pulseroutines.app.ui.screens.SettingsScreen
+import com.pulseroutines.app.ui.screens.ThemeColorsScreen
 import com.pulseroutines.app.ui.state.MainViewModel
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
 import kotlinx.coroutines.launch
@@ -87,6 +93,9 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val settings by viewModel.appSettings.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.screenSpeed) {
+                applyPreferredRefreshRate(this@MainActivity, settings.screenSpeed)
+            }
             val baseDensity = LocalDensity.current
             val motionConfig = remember(settings.hapticsEnabled, settings.clickSoundEnabled, settings.performanceMode) {
                 MotionConfig(
@@ -102,7 +111,13 @@ class MainActivity : ComponentActivity() {
                 ),
                 LocalMotionConfig provides motionConfig
             ) {
-                PulseRoutinesTheme(themeMode = settings.themeMode) {
+                PulseRoutinesTheme(
+                    themeMode = settings.themeMode,
+                    lightPreset = settings.lightPreset,
+                    lightStyle = settings.lightStyle,
+                    cardCornerStyle = settings.cardCornerStyle,
+                    glowIntensity = settings.glowIntensity
+                ) {
                     RouteInRoot(
                         viewModel = viewModel,
                         openSettingsTrigger = openSettingsFromNotif.value,
@@ -126,7 +141,22 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class OverlayRoute { NONE, SETTINGS, LOST_MODE }
+private fun applyPreferredRefreshRate(activity: Activity, speed: ScreenSpeedMode) {
+    runCatching {
+        val dm = activity.getSystemService(DisplayManager::class.java) ?: return
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.display else dm.getDisplay(Display.DEFAULT_DISPLAY)
+        display ?: return
+        val params = activity.window.attributes
+        params.preferredDisplayModeId = when (speed) {
+            ScreenSpeedMode.AUTO -> 0
+            ScreenSpeedMode.FASTEST -> display.supportedModes.maxByOrNull { it.refreshRate }?.modeId ?: 0
+            ScreenSpeedMode.HZ_60 -> display.supportedModes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }?.modeId ?: 0
+        }
+        activity.window.attributes = params
+    }
+}
+
+private enum class OverlayRoute { NONE, SETTINGS, THEME_COLORS, HISTORY, LOST_MODE }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -156,7 +186,8 @@ private fun RouteInRoot(
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    // Minimal 2-tab HorizontalPager: Home | Routines (History lives inside Settings!)
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     var scrollSignal by remember { mutableFloatStateOf(0f) }
     var overlay by remember { mutableStateOf(OverlayRoute.NONE) }
     var forceOnboarding by remember { mutableStateOf(false) }
@@ -174,7 +205,10 @@ private fun RouteInRoot(
     }
 
     BackHandler(enabled = overlay != OverlayRoute.NONE) {
-        overlay = OverlayRoute.NONE
+        overlay = when (overlay) {
+            OverlayRoute.THEME_COLORS, OverlayRoute.HISTORY -> OverlayRoute.SETTINGS
+            else -> OverlayRoute.NONE
+        }
     }
 
     val permissionsLauncher = rememberLauncherForActivityResult(
@@ -241,7 +275,6 @@ private fun RouteInRoot(
         runCatching { context.startActivity(intent) }
     }
 
-    // Check permission statuses for Onboarding checklist
     val permStatusMap = remember(connectedDevices, isAdmin) {
         fun isGranted(p: String): Boolean =
             ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
@@ -257,7 +290,6 @@ private fun RouteInRoot(
         )
     }
 
-    // First-launch futuristic onboarding setup guide
     if (!settings.onboardingCompleted || forceOnboarding) {
         OnboardingScreen(
             userProfile = userProfile,
@@ -279,18 +311,25 @@ private fun RouteInRoot(
         )
     } else {
         val batterySaver = settings.performanceMode == PerformanceMode.BATTERY_SAVER
+        val effectiveTransition = if (batterySaver) ScreenTransitionStyle.NONE else settings.screenTransition
 
         FrostedBackdrop(parallaxFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction) {
             AnimatedContent(
                 targetState = overlay,
                 transitionSpec = {
-                    if (targetState != OverlayRoute.NONE) {
-                        (slideInHorizontally(tween(if (batterySaver) 120 else 280)) { it / 3 } + fadeIn(tween(180)))
-                            .togetherWith(fadeOut(tween(120)))
-                    } else {
-                        fadeIn(tween(180)).togetherWith(
-                            slideOutHorizontally(tween(if (batterySaver) 100 else 240)) { it / 3 } + fadeOut(tween(140))
-                        )
+                    when (effectiveTransition) {
+                        ScreenTransitionStyle.NONE -> fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                        ScreenTransitionStyle.FADE -> fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                        ScreenTransitionStyle.SLIDE -> {
+                            if (targetState.ordinal > initialState.ordinal) {
+                                (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(180)))
+                                    .togetherWith(fadeOut(tween(120)))
+                            } else {
+                                fadeIn(tween(180)).togetherWith(
+                                    slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(140))
+                                )
+                            }
+                        }
                     }
                 },
                 label = "overlayTransition"
@@ -310,7 +349,7 @@ private fun RouteInRoot(
                                     Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
-                                            alpha = (1f - pageOffset * 0.25f).coerceIn(0.75f, 1f)
+                                            alpha = (1f - pageOffset * 0.22f).coerceIn(0.78f, 1f)
                                             val scale = (1f - pageOffset * 0.03f).coerceIn(0.95f, 1f)
                                             scaleX = scale
                                             scaleY = scale
@@ -328,7 +367,7 @@ private fun RouteInRoot(
                                             onScrollChanged = { scrollSignal = it },
                                             onOpenSettings = { overlay = OverlayRoute.SETTINGS },
                                             onOpenRoutines = { scope.launch { pagerState.animateScrollToPage(1) } },
-                                            onOpenHistory = { scope.launch { pagerState.animateScrollToPage(2) } },
+                                            onOpenHistory = { overlay = OverlayRoute.HISTORY },
                                             onOpenLostMode = { overlay = OverlayRoute.LOST_MODE },
                                             onStopAll = viewModel::stopAllAudioAndSiren,
                                             onRestoreWallpaper = viewModel::restoreWallpaper,
@@ -341,7 +380,7 @@ private fun RouteInRoot(
                                             }
                                         )
 
-                                        1 -> RoutinesScreen(
+                                        else -> RoutinesScreen(
                                             allItems = allItems,
                                             onScrollChanged = { scrollSignal = it },
                                             onCreateNew = { isMode ->
@@ -362,15 +401,6 @@ private fun RouteInRoot(
                                             onToggle = viewModel::toggleRoutine,
                                             onRunNow = viewModel::runRoutineNow,
                                             onDelete = viewModel::deleteRoutine
-                                        )
-
-                                        else -> HistoryScreen(
-                                            changeHistory = changeHistory,
-                                            executionLogs = logs,
-                                            onScrollChanged = { scrollSignal = it },
-                                            onUndoChange = viewModel::undoChange,
-                                            onClearChanges = viewModel::clearChangeHistory,
-                                            onClearExecutions = viewModel::clearLogs
                                         )
                                     }
                                 }
@@ -416,18 +446,17 @@ private fun RouteInRoot(
                         downloadProgress = downloadProgress,
                         changeHistoryCount = changeHistory.size,
                         onBack = { overlay = OverlayRoute.NONE },
-                        onSelectTheme = viewModel::setThemeMode,
+                        onOpenThemeColors = { overlay = OverlayRoute.THEME_COLORS },
+                        onOpenHistory = { overlay = OverlayRoute.HISTORY },
+                        onApplyWholeLook = viewModel::applyWholeLook,
                         onSelectFontScale = viewModel::setFontScale,
                         onToggleHaptics = viewModel::setHapticsEnabled,
                         onToggleClickSound = viewModel::setClickSoundEnabled,
                         onSelectPerformanceMode = viewModel::setPerformanceMode,
+                        onSelectScreenSpeed = viewModel::setScreenSpeed,
                         onToggleAutoUpdate = viewModel::setAutoCheckUpdatesEnabled,
                         onPickProfilePhoto = { photoPickerLauncher.launch(arrayOf("image/*")) },
                         onSaveProfile = viewModel::saveUserProfile,
-                        onOpenHistory = {
-                            overlay = OverlayRoute.NONE
-                            scope.launch { pagerState.animateScrollToPage(2) }
-                        },
                         onReplayOnboarding = {
                             overlay = OverlayRoute.NONE
                             forceOnboarding = true
@@ -444,6 +473,31 @@ private fun RouteInRoot(
                         onEnableDeviceAdmin = launchDeviceAdmin,
                         onPlayClip = viewModel::playVaultClip,
                         onDeleteClip = viewModel::deleteVaultClip
+                    )
+
+                    OverlayRoute.THEME_COLORS -> ThemeColorsScreen(
+                        settings = settings,
+                        onBack = { overlay = OverlayRoute.SETTINGS },
+                        onSelectTheme = viewModel::setThemeMode,
+                        onSelectTransition = viewModel::setScreenTransition,
+                        onToggleReduceMotion = { reduce ->
+                            viewModel.setPerformanceMode(
+                                if (reduce) PerformanceMode.BATTERY_SAVER else PerformanceMode.PERFORMANCE
+                            )
+                        },
+                        onSelectLightPreset = viewModel::setLightPreset,
+                        onSelectLightStyle = viewModel::setLightStyle,
+                        onSelectCardCorner = viewModel::setCardCornerStyle,
+                        onGlowIntensityChange = viewModel::setGlowIntensity
+                    )
+
+                    OverlayRoute.HISTORY -> HistoryScreen(
+                        changeHistory = changeHistory,
+                        executionLogs = logs,
+                        onBack = { overlay = OverlayRoute.SETTINGS },
+                        onUndoChange = viewModel::undoChange,
+                        onClearChanges = viewModel::clearChangeHistory,
+                        onClearExecutions = viewModel::clearLogs
                     )
                 }
             }
@@ -471,7 +525,6 @@ private fun RouteInRoot(
         )
     }
 
-    // EXIF-fixed interactive profile photo cropper/editor
     pendingAvatar?.let { bmp ->
         ProfilePhotoEditorDialog(
             sourceBitmap = bmp,
@@ -480,7 +533,6 @@ private fun RouteInRoot(
         )
     }
 
-    // In-app GitHub Release update dialog
     updateState?.takeIf { it.isUpdateAvailable }?.let { info ->
         AlertDialog(
             onDismissRequest = viewModel::dismissUpdateDialog,
