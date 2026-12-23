@@ -52,6 +52,7 @@ import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.ui.components.FrostedGlassCard
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LightMode
@@ -81,6 +82,7 @@ fun DashboardScreen(
     hasWallpaperBackup: Boolean,
     isDarkTheme: Boolean = true,
     onToggleThemeMode: () -> Unit = {},
+    onCheckUpdate: () -> Unit = {},
     focusRules: List<BlockRule> = emptyList(),
     focusBlockedToday: Int = 0,
     focusScreenTimeMillis: Long = 0L,
@@ -156,6 +158,23 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Compact manual update check button (up-arrow icon)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(glass.glassSurface)
+                            .border(1.dp, glass.glassBorder, CircleShape)
+                            .bouncyClick(scaleDown = 0.88f, onClick = onCheckUpdate),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowUpward,
+                            contentDescription = "Check for updates",
+                            tint = colors.onBackground,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                     // Sleek Light / Dark mode toggle next to Profile Photo
                     Box(
                         modifier = Modifier

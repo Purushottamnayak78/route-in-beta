@@ -1,24 +1,9 @@
-## Route-in v5.4.0 — Smarter Triggers, Safer Editor & Security Hardening
+## Route-in v5.5.0 — Quick Update Button, 9 AM Auto-Update & Repo Rename
 
 ### What's New
-- **Multi-keyword + Case-sensitive matching** for both **Message received (SMS)** and **Notification received** conditions (comma-separated keywords, toggle exact case ON/OFF).
-- **SMS sender picker & Contacts integration**: Choose **Any sender** or **Specific contact / number**, plus a one-tap **Pick from contacts** button.
-- **Standalone audio playback duration**: Choose how long standalone audio plays before stopping automatically (`10s`, `30s`, `1m`, `2m`, `5m`, custom seconds, or `Full song`).
-- **Emergency siren duration**: Quick presets up to `5m` (`15s`, `30s`, `60s`, `2m`, `3m`, `5m`) + custom duration.
-- **After routine ends**: Choose **Keep changes**, **Revert earlier state** (restores ringer, volumes, brightness & wallpaper backup), or **Run follow-up action**.
-- **No more accidental swipe-down loss**: Routine, Mode, and Focus-in editors now open as full-screen editors with an unsaved-changes discard confirmation dialog.
-- **Live Discovery sync on click**:
-  - Fixed the **Routines → Discover** button so it opens the live **Discovery Hub** synced from Route-in Studio (instead of old hardcoded examples).
-  - Discovery now syncs automatically whenever you tap **Discover** (no unnecessary startup sync).
-- **Silent auto-update test (9:45 PM)**:
-  - Scheduled the automatic check for **9:45 PM** local time using exact alarm delivery when permitted.
-  - Removed the post-install *"Route-in updated"* notification so silent self-updates stay completely quiet.
-
-### Bug Fixes & Security Patches
-- **Updater URL & APK integrity validation** (`GitHubUpdater`): Restricted APK downloads and redirects strictly to HTTPS on `github.com` / `githubusercontent.com`, added a 150 MB safety cap, and verified ZIP/APK magic bytes (`PK\x03\x04`) before installing.
-- **Lossless upgrade & rollback format**: Stored `caseSensitive`, `endBehavior`, and follow-up actions backward-compatibly inside the existing Room v3 schema so neither upgrading nor rolling back ever wipes saved routines.
-- **Fixed Routines Discovery screen mismatch** (`RoutinesScreen`) and cleaned up dead template modal code.
-- **Fixed SMS badge warning** incorrectly prompting *"Set SMS key"* when multi-keyword mode was configured.
-- **Route-in Studio v2** (cloud web console) synced with all new fields, search boxes, security headers, strict schema validation, hardened Firestore rules, and **History & Rollback** version control.
+- **Home screen quick update icon**: Added a compact circular **up-arrow (`↑`)** icon right next to the Light/Dark mode toggle to check for updates manually in one tap.
+- **Minimal Updates screen**: Removed timestamps and schedule text from the update cards — now showing a clean **Auto-update** toggle alongside the single **Check for updates** button (plus previous releases for rollback).
+- **Daily 9:00 AM auto-update schedule**: Updated the silent background auto-update check to **9:00 AM** every morning.
+- **Renamed GitHub repository to `route-in`**: All in-app updater and fallback catalog links now point to `purushotthamnayak1-ui/route-in` (GitHub automatically redirects older links seamlessly).
 
 Developed by: **Purushottam Nayak**

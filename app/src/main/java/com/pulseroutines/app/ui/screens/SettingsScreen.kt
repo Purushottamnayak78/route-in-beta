@@ -484,7 +484,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.CloudDownload,
                         iconBg = Color(0xFF0EA5E9),
                         title = "Software update",
-                        subtitle = "Route-in v${BuildConfig.VERSION_NAME} • Auto-update ${if (settings.autoCheckUpdatesEnabled) "every morning" else "OFF"} • Rollback",
+                        subtitle = "Route-in v${BuildConfig.VERSION_NAME} • Auto-update ${if (settings.autoCheckUpdatesEnabled) "ON" else "OFF"} • Rollback",
                         onClick = onOpenUpdates
                     )
 

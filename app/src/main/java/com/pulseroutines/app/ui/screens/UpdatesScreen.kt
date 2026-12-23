@@ -147,12 +147,6 @@ fun UpdatesScreen(
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Route-in v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.onSurface)
-                                val lastCheckText = if (settings.lastUpdateCheckMillis > 0L) {
-                                    "Checked ${SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(settings.lastUpdateCheckMillis))}"
-                                } else {
-                                    "Direct updates from GitHub Releases"
-                                }
-                                Text(lastCheckText, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                             }
                         }
 
@@ -297,7 +291,7 @@ fun UpdatesScreen(
                 }
             }
 
-            // Auto-update setting (ON by default, every 1 day)
+            // Auto-update toggle (no time/schedule details shown)
             item {
                 StackedGroupCard {
                     Row(
@@ -305,21 +299,7 @@ fun UpdatesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Morning auto-update", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                InfoTooltipButton(
-                                    title = "Automatic Morning Self-Update",
-                                    explanation = "Enabled by default. Every morning (~7:30 AM), Route-in checks GitHub Releases, downloads updates automatically, and installs them silently via Android 12+ PackageInstaller once Route-in is its own installer of record (first update asks once)."
-                                )
-                            }
-                            Text(
-                                text = if (settings.autoCheckUpdatesEnabled) "Enabled • Checks & installs every morning" else "Paused • Manual checks only",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
+                        Text("Auto-update", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                         Switch(checked = settings.autoCheckUpdatesEnabled, onCheckedChange = onToggleAutoUpdate)
                     }
                 }

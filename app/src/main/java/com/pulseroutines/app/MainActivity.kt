@@ -395,6 +395,11 @@ private fun RouteInRoot(
                                                     else com.pulseroutines.app.domain.model.ThemeMode.BLACK
                                                 )
                                             },
+                                            onCheckUpdate = {
+                                                overlay = OverlayRoute.UPDATES
+                                                viewModel.checkForUpdates()
+                                                viewModel.refreshAllReleases()
+                                            },
                                             focusRules = focusRules,
                                             focusBlockedToday = focusBlockedToday,
                                             focusScreenTimeMillis = screenTimeTodayMillis,

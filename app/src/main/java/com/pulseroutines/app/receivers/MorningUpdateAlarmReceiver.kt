@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Fires automatically every morning around 7:30 AM local time.
+ * Fires automatically every morning at 9:00 AM local time.
  * Checks GitHub Releases, downloads the newest APK, and installs it via PackageInstaller
  * using USER_ACTION_NOT_REQUIRED on Android 12+ when auto-update is enabled.
  */

@@ -50,9 +50,9 @@ data class UpdateDownloadState(
 object GitHubUpdater {
 
     private const val RELEASES_LATEST_URL =
-        "https://api.github.com/repos/purushotthamnayak1-ui/PulseRoutines/releases/latest"
+        "https://api.github.com/repos/purushotthamnayak1-ui/route-in/releases/latest"
     private const val RELEASES_LIST_URL =
-        "https://api.github.com/repos/purushotthamnayak1-ui/PulseRoutines/releases?per_page=20"
+        "https://api.github.com/repos/purushotthamnayak1-ui/route-in/releases?per_page=20"
 
     suspend fun checkForUpdate(currentVersion: String): Result<ReleaseUpdateInfo> =
         withContext(Dispatchers.IO) {
