@@ -241,9 +241,9 @@ enum class ActionType(
     ),
     TOGGLE_BATTERY_SAVER(
         "Power saving",
-        "Enables directly with ADB privilege or opens Battery Saver",
+        "Enables directly with Pro ADB unlock or opens Battery Saver",
         "Device",
-        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB."
+        needsOsNote = "Silent toggle requires one-time Pro Mode (ADB) setup — see Settings → Pro Mode."
     ),
     TOGGLE_DND(
         "Do not disturb",
@@ -256,21 +256,21 @@ enum class ActionType(
 
     TOGGLE_WIFI(
         "Wi-Fi (On / Off)",
-        "Turns Wi-Fi ON or OFF (Android 8–9 direct; 10+ opens Wi-Fi panel)",
+        "Turns Wi-Fi ON/OFF directly on Android 8–9 or with Pro ADB; opens panel on Android 10+",
         "Connections",
-        needsOsNote = "Android 10+ restricts silent background Wi-Fi toggles by third-party apps."
+        needsOsNote = "Android 10+ blocks silent Wi-Fi toggles without Pro Mode (ADB) — see Settings → Pro Mode."
     ),
     TOGGLE_MOBILE_DATA(
         "Mobile data (On / Off)",
-        "Turns Mobile Data ON or OFF (direct via ADB or opens Data settings)",
+        "Turns Mobile Data ON/OFF silently with Pro ADB or opens Data panel",
         "Connections",
-        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB on Android 10+."
+        needsOsNote = "Tip: Keep Mobile Data ON always for Lost Mode. Silent toggle needs Settings → Pro Mode (ADB)."
     ),
     TOGGLE_LOCATION(
         "Location / GPS (On / Off)",
-        "Turns Location ON or OFF (direct via ADB or opens Location settings)",
+        "Turns Location ON/OFF silently with Pro ADB or opens Location settings",
         "Connections",
-        needsOsNote = "Silent toggle requires WRITE_SECURE_SETTINGS via ADB on Android 10+."
+        needsOsNote = "Tip: Keep Location ON always for Lost Mode. Silent toggle needs Settings → Pro Mode (ADB)."
     ),
     OPEN_BLUETOOTH_PANEL("Open Bluetooth settings", "Jumps to connected Bluetooth devices", "Connections")
 }

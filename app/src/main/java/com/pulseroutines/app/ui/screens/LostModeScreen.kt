@@ -111,6 +111,25 @@ fun LostModeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.primaryContainer.copy(alpha = 0.55f))
+                    .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text("Best tip: Keep Data & Location ON", style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                Text(
+                    "Android 10+ restricts apps from turning Mobile Data or GPS on silently without ADB. Keeping both ON ensures live GPS location replies work instantly when lost — with no advanced setup needed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface
+                )
+            }
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
                     .background(colors.surface)
                     .border(1.dp, colors.outline, RoundedCornerShape(24.dp))

@@ -415,9 +415,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = GitHubUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
             _checkingUpdate.value = false
             result.onSuccess { info ->
-                _updateState.value = info
                 vaultPrefs.markUpdateCheckedNow()
-                if (!info.isUpdateAvailable) {
+                if (info.isUpdateAvailable) {
+                    val autoEnabled = appSettings.value.autoCheckUpdatesEnabled
+                    if (autoEnabled && _downloadState.value == null) {
+                        _updateState.value = null
+                        installUpdate(info)
+                    } else {
+                        _updateState.value = info
+                    }
+                } else {
+                    _updateState.value = info
                     _toast.value = "You're on the latest version (v${BuildConfig.VERSION_NAME})"
                 }
             }.onFailure { err ->

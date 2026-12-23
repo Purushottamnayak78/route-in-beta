@@ -283,6 +283,12 @@ object DeviceControlHelper {
         if (wm?.isWifiEnabled == enable) {
             return ActionResult(true, "Wi-Fi is already ${if (enable) "ON" else "OFF"}")
         }
+        if (hasWriteSecureSettings(context)) {
+            val ok = runCatching {
+                Settings.Global.putInt(context.contentResolver, "wifi_on", if (enable) 1 else 0)
+            }.isSuccess
+            if (ok) return ActionResult(true, "Requested Wi-Fi ${if (enable) "ON" else "OFF"}")
+        }
         runCatching {
             context.startActivity(
                 Intent(Settings.Panel.ACTION_WIFI)
@@ -291,7 +297,7 @@ object DeviceControlHelper {
         }
         return ActionResult(
             false,
-            "Opened Wi-Fi panel to turn ${if (enable) "ON" else "OFF"} (Android 10+ blocks silent Wi-Fi toggle)"
+            "Opened Wi-Fi panel to turn ${if (enable) "ON" else "OFF"} (use Settings → Pro Mode ADB for silent toggle)"
         )
     }
 

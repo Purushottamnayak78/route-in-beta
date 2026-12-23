@@ -1733,6 +1733,11 @@ private fun ActionCard(
                     else -> "Sends to both your predefined number(s) and the SMS sender (no duplicates)."
                 }
                 Text(hint, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(
+                    "Tip: Keep Mobile Data & Location ON always so live GPS works immediately without ADB.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary
+                )
             }
 
             ActionType.SPEAK_TEXT, ActionType.SHOW_NOTIFICATION -> {

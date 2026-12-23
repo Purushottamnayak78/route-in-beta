@@ -160,7 +160,12 @@ fun SettingsScreen(
     var expandBackup by remember { mutableStateOf(false) }
     var expandPermissions by remember { mutableStateOf(false) }
     var expandSensorsVault by remember { mutableStateOf(false) }
+    var expandProAdb by remember { mutableStateOf(false) }
     var expandPrivacy by remember { mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val hasSecureSettings = remember(resumeTick, expandProAdb) {
+        DeviceControlHelper.hasWriteSecureSettings(ctx)
+    }
 
     val notifEnabled = remember(resumeTick, expandPermissions) {
         DeviceControlHelper.isNotificationListenerEnabled(ctx)
@@ -647,6 +652,88 @@ fun SettingsScreen(
                         subtitle = "Return card, temp wallpaper & siren",
                         onClick = onOpenLostMode
                     )
+
+                    StackedDivider()
+
+                    StackedSettingsRow(
+                        icon = Icons.Rounded.Security,
+                        iconBg = if (hasSecureSettings) Color(0xFF16A34A) else Color(0xFF475569),
+                        title = "Pro Mode (silent toggles)",
+                        subtitle = if (hasSecureSettings) "Active • Silent Data, GPS, Wi-Fi & Power Saving" else "Optional • One-time ADB guide & readiness tip",
+                        onClick = { expandProAdb = !expandProAdb }
+                    )
+                    AnimatedVisibility(visible = expandProAdb) {
+                        val adbCmd = "adb shell pm grant ${ctx.packageName} android.permission.WRITE_SECURE_SETTINGS"
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Everyday non-ADB recommendation
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.primaryContainer.copy(alpha = 0.55f))
+                                    .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("No-ADB tip: Keep Data & Location ON", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                                Text(
+                                    "Android 10+ prevents apps from flipping Mobile Data, Wi-Fi, or GPS silently without ADB. Keeping Mobile Data & Location ON always lets Lost Mode send live GPS immediately with zero setup.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurface
+                                )
+                            }
+
+                            // Pro user one-time ADB command box
+                            Text(
+                                text = if (hasSecureSettings) "✓ WRITE_SECURE_SETTINGS is active" else "For Pro users: 1-time ADB command (persists across updates)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (hasSecureSettings) Color(0xFF16A34A) else colors.onSurface
+                            )
+                            Text(
+                                text = adbCmd,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = glass.coralBg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(glass.canvas.copy(alpha = 0.55f))
+                                    .border(1.dp, glass.glassBorder, RoundedCornerShape(10.dp))
+                                    .padding(10.dp)
+                            )
+                            Button(
+                                onClick = {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(adbCmd))
+                                    android.widget.Toast.makeText(ctx, "ADB command copied!", android.widget.Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Copy ADB command")
+                            }
+                            Text(
+                                text = "Option A (PC): Enable Developer Options → USB Debugging, connect phone, open Terminal/PowerShell, and paste the command above.\n\nOption B (No PC): Enable Wireless Debugging on Wi-Fi, pair with LADB or Shizuku, and run the same command without the leading \"adb shell\".",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        ctx.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Battery: Set to Unrestricted (for 9 AM updates)")
+                            }
+                        }
+                    }
 
                     StackedDivider()
 
