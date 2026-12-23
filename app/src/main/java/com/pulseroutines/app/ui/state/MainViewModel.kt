@@ -27,6 +27,10 @@ import com.pulseroutines.app.domain.model.VaultRecording
 import com.pulseroutines.app.engine.AutoUpdateJobService
 import com.pulseroutines.app.engine.DeviceControlHelper
 import com.pulseroutines.app.engine.DeviceDiscoveryHelper
+import com.pulseroutines.app.engine.DiscoveryCatalog
+import com.pulseroutines.app.engine.DiscoveryCatalogRepository
+import com.pulseroutines.app.engine.DiscoveryFocusTemplate
+import com.pulseroutines.app.engine.DiscoveryRoutineTemplate
 import com.pulseroutines.app.engine.GitHubUpdater
 import com.pulseroutines.app.engine.ImageCropHelper
 import com.pulseroutines.app.engine.MediaVaultRecorder
@@ -36,6 +40,7 @@ import com.pulseroutines.app.engine.RoutineExecutorService
 import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.SirenGenerator
 import com.pulseroutines.app.engine.StandaloneAudioPlayer
+import com.pulseroutines.app.engine.UpdateDownloadState
 import com.pulseroutines.app.engine.WallpaperHelper
 import com.pulseroutines.app.focusin.data.BlockAttemptEntity
 import com.pulseroutines.app.focusin.domain.BlockRule
@@ -45,6 +50,7 @@ import com.pulseroutines.app.focusin.domain.ScheduleTimeEvaluator
 import com.pulseroutines.app.focusin.protection.FocusMonitorService
 import com.pulseroutines.app.focusin.protection.FocusPermissionHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -119,11 +125,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _updateState = MutableStateFlow<ReleaseUpdateInfo?>(null)
     val updateState: StateFlow<ReleaseUpdateInfo?> = _updateState.asStateFlow()
 
+    private val _allReleases = MutableStateFlow<List<ReleaseUpdateInfo>>(emptyList())
+    val allReleases: StateFlow<List<ReleaseUpdateInfo>> = _allReleases.asStateFlow()
+
+    private val _loadingReleases = MutableStateFlow(false)
+    val loadingReleases: StateFlow<Boolean> = _loadingReleases.asStateFlow()
+
     private val _checkingUpdate = MutableStateFlow(false)
     val checkingUpdate: StateFlow<Boolean> = _checkingUpdate.asStateFlow()
 
+    private val _downloadState = MutableStateFlow<UpdateDownloadState?>(null)
+    val downloadState: StateFlow<UpdateDownloadState?> = _downloadState.asStateFlow()
+
     private val _downloadProgress = MutableStateFlow<Float?>(null)
     val downloadProgress: StateFlow<Float?> = _downloadProgress.asStateFlow()
+
+    private var downloadJob: Job? = null
+
+    private val _discoveryCatalog = MutableStateFlow<DiscoveryCatalog?>(null)
+    val discoveryCatalog: StateFlow<DiscoveryCatalog?> = _discoveryCatalog.asStateFlow()
+
+    private val _loadingDiscovery = MutableStateFlow(false)
+    val loadingDiscovery: StateFlow<Boolean> = _loadingDiscovery.asStateFlow()
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
@@ -143,7 +166,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _screenTimeTodayMillis.value = app.focusUsageHelper.getTotalScreenTimeTodayMillis()
             vaultPrefs.setHasWallpaperBackup(WallpaperHelper.hasBackup(app))
             SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
-            if (focusRepo.hasAnyActiveStrictLock()) {
+            if (focusRepo.hasAnyRunningRule()) {
                 FocusMonitorService.start(app)
             }
         }
@@ -154,7 +177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = if (rule.id == 0L) focusRepo.createRule(rule) else focusRepo.updateRule(rule)
             handleFocusMutation(res, onSuccess = {
                 _toast.value = if (rule.id == 0L) "Focus-in schedule saved" else "Schedule updated"
-                if (focusRepo.hasAnyActiveStrictLock()) FocusMonitorService.start(app)
+                if (focusRepo.hasAnyRunningRule()) FocusMonitorService.start(app)
                 onDone()
             })
         }
@@ -164,7 +187,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val res = focusRepo.toggleRule(ruleId, enabled)
             handleFocusMutation(res, onSuccess = {
-                if (enabled && focusRepo.hasAnyActiveStrictLock()) FocusMonitorService.start(app)
+                if (enabled && focusRepo.hasAnyRunningRule()) FocusMonitorService.start(app)
             })
         }
     }
@@ -174,6 +197,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = focusRepo.deleteRule(rule.id)
             handleFocusMutation(res, onSuccess = {
                 _toast.value = "Deleted \"${rule.name}\""
+            })
+        }
+    }
+
+    fun useFiveMinBypass(rule: BlockRule) {
+        viewModelScope.launch {
+            val res = focusRepo.activateFiveMinBypass(rule.id)
+            handleFocusMutation(res, onSuccess = {
+                _toast.value = "5-min pass started for \"${rule.name}\" (once)"
+                FocusMonitorService.start(app)
             })
         }
     }
@@ -383,6 +416,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _checkingUpdate.value = false
             result.onSuccess { info ->
                 _updateState.value = info
+                vaultPrefs.markUpdateCheckedNow()
                 if (!info.isUpdateAvailable) {
                     _toast.value = "You're on the latest version (v${BuildConfig.VERSION_NAME})"
                 }
@@ -392,19 +426,82 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun installUpdate(info: ReleaseUpdateInfo) {
-        if (_downloadProgress.value != null) return
+    fun refreshAllReleases() {
+        if (_loadingReleases.value) return
         viewModelScope.launch {
-            _downloadProgress.value = 0f
-            val result = GitHubUpdater.downloadAndLaunchInstaller(app, info.apkUrl) { progress ->
-                _downloadProgress.value = progress
+            _loadingReleases.value = true
+            val result = GitHubUpdater.fetchAllReleases(BuildConfig.VERSION_NAME)
+            _loadingReleases.value = false
+            result.onSuccess { list ->
+                _allReleases.value = list
+            }.onFailure { err ->
+                _toast.value = "Could not load releases: ${err.message ?: "offline"}"
             }
+        }
+    }
+
+    fun installUpdate(info: ReleaseUpdateInfo) {
+        if (_downloadState.value != null) return
+        downloadJob = viewModelScope.launch {
+            _downloadState.value = UpdateDownloadState(info.latestTag, 0f, 0L, info.apkSizeBytes.coerceAtLeast(1L))
+            _downloadProgress.value = 0f
+            val result = GitHubUpdater.downloadAndLaunchInstaller(app, info) { state ->
+                _downloadState.value = state
+                _downloadProgress.value = state.progress
+            }
+            _downloadState.value = null
             _downloadProgress.value = null
+            downloadJob = null
             result.onSuccess {
                 _updateState.value = null
+                _toast.value = "Opening installer for ${info.latestTag}…"
             }.onFailure { err ->
-                _toast.value = "Download failed: ${err.message ?: "error"}"
+                if (err is kotlinx.coroutines.CancellationException) {
+                    _toast.value = "Download cancelled"
+                } else {
+                    _toast.value = "Download failed: ${err.message ?: "error"}"
+                }
             }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _downloadState.value = null
+        _downloadProgress.value = null
+    }
+
+    fun refreshDiscovery() {
+        if (_loadingDiscovery.value) return
+        viewModelScope.launch {
+            _loadingDiscovery.value = true
+            val catalog = DiscoveryCatalogRepository.fetchLiveOrFallback(app)
+            _discoveryCatalog.value = catalog
+            _loadingDiscovery.value = false
+            _toast.value = if (catalog.isFromLiveGitHub) {
+                "Synced live catalog v${catalog.catalogVersion}"
+            } else {
+                "Loaded offline bundled templates"
+            }
+        }
+    }
+
+    fun enableDiscoveryRoutine(template: DiscoveryRoutineTemplate) {
+        viewModelScope.launch {
+            repository.saveRoutine(template.routine.copy(id = 0L, isEnabled = true))
+            SensorMonitorService.syncWithRoutines(app, repository.getAllRoutinesOnce())
+            _toast.value = "Enabled \"${template.name}\""
+        }
+    }
+
+    fun enableDiscoveryFocusSchedule(template: DiscoveryFocusTemplate) {
+        viewModelScope.launch {
+            val res = focusRepo.createRule(template.rule.copy(id = 0L, isEnabled = true))
+            handleFocusMutation(res, onSuccess = {
+                if (focusRepo.hasAnyRunningRule()) FocusMonitorService.start(app)
+                _toast.value = "Enabled \"${template.name}\""
+            })
         }
     }
 

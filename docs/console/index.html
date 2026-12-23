@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Route-in Discovery Web Console</title>
+  <style>
+    :root {
+      --bg: #05070c;
+      --surface: rgba(20, 24, 34, 0.82);
+      --surface-solid: #121620;
+      --surface-alt: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f4f6fb;
+      --muted: #98a2b3;
+      --accent: #f26649;
+      --accent-soft: rgba(242, 102, 73, 0.16);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.16);
+      --warn: #f59e0b;
+      --radius: 20px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(37, 99, 235, 0.22), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(242, 102, 73, 0.20), transparent 34%),
+        radial-gradient(circle at 50% 92%, rgba(34, 211, 238, 0.12), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      flex-wrap: wrap; margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 44px; height: 44px; border-radius: 14px; background: #ececeb;
+      display: grid; place-items: center; color: #141413; font-weight: 800; font-size: 20px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    h1 { font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .status-pill {
+      padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    .dot.dirty { background: var(--warn); }
+
+    .tabs {
+      display: flex; gap: 6px; padding: 6px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      backdrop-filter: blur(18px); margin-bottom: 22px; flex-wrap: wrap;
+    }
+    .tab {
+      flex: 1; min-width: 130px; padding: 10px 16px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--muted); font-weight: 600; font-size: 13.5px;
+      cursor: pointer; transition: all 0.2s ease;
+    }
+    .tab.active { background: var(--accent); color: #fff; box-shadow: 0 6px 20px rgba(242,102,73,0.32); }
+    .tab:hover:not(.active) { color: var(--text); background: var(--surface-alt); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; backdrop-filter: blur(18px);
+      margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .card h2 { font-size: 16px; font-weight: 700; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 0; border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 650;
+      cursor: pointer; transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-ok { background: var(--ok); color: #052e16; }
+    .btn-ghost { background: var(--surface-alt); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    input, select, textarea {
+      width: 100%; background: rgba(0,0,0,0.34); color: var(--text);
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+      font-size: 13.5px; font-family: inherit; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 70px; resize: vertical; }
+    .list-item {
+      border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+      background: rgba(255,255,255,0.025); margin-bottom: 10px;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip {
+      padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: var(--surface-alt); border: 1px solid var(--border); color: var(--muted);
+      cursor: pointer; user-select: none;
+    }
+    .chip.on { background: var(--accent-soft); border-color: var(--accent); color: #ffb3a3; }
+    .sub-box {
+      border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      background: rgba(0,0,0,0.22); margin-top: 8px;
+    }
+    .phone-frame {
+      max-width: 390px; margin: 0 auto; border-radius: 34px;
+      border: 2px solid rgba(255,255,255,0.16); padding: 18px 16px;
+      background: linear-gradient(180deg, #0b0f18 0%, #05070c 100%);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #181f2e; color: #fff; border: 1px solid var(--border);
+      padding: 11px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); display: none; z-index: 99;
+    }
+    .toast.show { display: block; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 700;
+      background: var(--accent-soft); color: #ffaa96;
+    }
+    .badge-ok { background: var(--ok-soft); color: #86efac; }
+    pre {
+      background: rgba(0,0,0,0.45); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; font-size: 12px; overflow: auto; max-height: 360px; color: #cbd5e1;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">↻</div>
+      <div>
+        <h1>Route-in Discovery Console</h1>
+        <div class="subtitle">Manage pre-configured routines &amp; predefined Focus-in schedules, test live, and publish in 1 click.</div>
+      </div>
+    </div>
+    <div class="row">
+      <span class="status-pill" id="statusPill"><span class="dot" id="statusDot"></span><span id="statusText">Catalog v1</span></span>
+      <button class="btn btn-ghost btn-sm" onclick="loadLiveFromGitHub()">↻ Load Live</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="routines" onclick="switchTab('routines')">Routines (<span id="rCount">0</span>)</button>
+    <button class="tab" data-tab="focus" onclick="switchTab('focus')">Focus-in Schedules (<span id="fCount">0</span>)</button>
+    <button class="tab" data-tab="preview" onclick="switchTab('preview')">Test / App Preview</button>
+    <button class="tab" data-tab="publish" onclick="switchTab('publish')">Publish to App</button>
+  </div>
+
+  <!-- TAB 1: ROUTINES -->
+  <section id="tab-routines">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Pre-configured Routines</h2>
+          <div class="muted">Users tap <strong>Enable</strong> inside Route-in → Discovery to activate immediately.</div>
+        </div>
+        <button class="btn btn-primary" onclick="openRoutineForm()">+ New Routine</button>
+      </div>
+      <div id="routinesList"></div>
+    </div>
+    <div class="card hidden" id="routineFormCard">
+      <div class="card-header">
+        <h2 id="routineFormTitle">New Routine Template</h2>
+        <button class="btn btn-ghost btn-sm" onclick="closeRoutineForm()">Close</button>
+      </div>
+      <div class="grid-2">
+        <div><label>Name</label><input id="rfName" placeholder="e.g., Car Welcome Alert" /></div>
+        <div><label>Category</label><input id="rfCat" placeholder="Driving, Battery, Meetings, Sensors..." /></div>
+      </div>
+      <div style="margin-top:10px;"><label>Description</label><textarea id="rfDesc" placeholder="Short explanation shown in Discovery"></textarea></div>
+      <div class="grid-2" style="margin-top:10px;">
+        <div><label>Match Mode</label>
+          <select id="rfMatch"><option value="ALL">ALL (AND)</option><option value="ANY">ANY (OR)</option></select>
+        </div>
+        <div><label>Icon Key</label>
+          <select id="rfIcon"><option value="routine">routine</option><option value="car">car</option><option value="sensor">sensor</option><option value="battery">battery</option><option value="security">security</option></select>
+        </div>
+      </div>
+      <div class="sub-box">
+        <div class="card-header" style="margin-bottom:8px;">
+          <strong style="font-size:13px;">IF Conditions</strong>
+          <button class="btn btn-ghost btn-sm" onclick="addCondRow()">+ Condition</button>
+        </div>
+        <div id="rfConds"></div>
+      </div>
+      <div class="sub-box">
+        <div class="card-header" style="margin-bottom:8px;">
+          <strong style="font-size:13px;">THEN Actions</strong>
+          <button class="btn btn-ghost btn-sm" onclick="addActionRow()">+ Action</button>
+        </div>
+        <div id="rfActions"></div>
+      </div>
+      <div class="row" style="margin-top:14px; justify-content:flex-end;">
+        <button class="btn btn-ghost" onclick="closeRoutineForm()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveRoutineForm()">Save Routine</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: FOCUS-IN SCHEDULES -->
+  <section id="tab-focus" class="hidden">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Predefined Focus-in Schedules</h2>
+          <div class="muted">Users enable these time-based blockers (with strict locks, 5-min bypass &amp; system guards) in 1 tap.</div>
+        </div>
+        <button class="btn btn-primary" onclick="openFocusForm()">+ New Schedule</button>
+      </div>
+      <div id="focusList"></div>
+    </div>
+    <div class="card hidden" id="focusFormCard">
+      <div class="card-header">
+        <h2 id="focusFormTitle">New Focus-in Schedule</h2>
+        <button class="btn btn-ghost btn-sm" onclick="closeFocusForm()">Close</button>
+      </div>
+      <div class="grid-2">
+        <div><label>Schedule Name</label><input id="ffName" placeholder="e.g., Night Social Detox" /></div>
+        <div><label>Category</label><input id="ffCat" placeholder="Sleep, Productivity, Study..." /></div>
+      </div>
+      <div style="margin-top:10px;"><label>Description</label><textarea id="ffDesc" placeholder="What this schedule locks and protects"></textarea></div>
+      <div class="grid-2" style="margin-top:10px;">
+        <div><label>Start Time (24h)</label><input type="time" id="ffStart" value="19:00" /></div>
+        <div><label>End Time (24h)</label><input type="time" id="ffEnd" value="07:00" /></div>
+      </div>
+      <div style="margin-top:10px;">
+        <label>Days of Week</label>
+        <div class="chips" id="ffDays"></div>
+      </div>
+      <div style="margin-top:10px;">
+        <label>Blocked App Packages (comma-separated)</label>
+        <input id="ffPkgs" placeholder="com.instagram.android, com.google.android.youtube" />
+        <div class="chips" style="margin-top:6px;">
+          <span class="chip" onclick="addPresetPkg('com.instagram.android')">+ Instagram</span>
+          <span class="chip" onclick="addPresetPkg('com.google.android.youtube')">+ YouTube</span>
+          <span class="chip" onclick="addPresetPkg('com.zhiliaoapp.musically')">+ TikTok</span>
+          <span class="chip" onclick="addPresetPkg('com.twitter.android')">+ X / Twitter</span>
+          <span class="chip" onclick="addPresetPkg('com.reddit.frontpage')">+ Reddit</span>
+          <span class="chip" onclick="addPresetPkg('com.snapchat.android')">+ Snapchat</span>
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+          <input type="checkbox" id="ffStrict" checked style="width:auto;" /> Strict anti-tamper lock
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+          <input type="checkbox" id="ffBypass" style="width:auto;" /> Allow one-time 5-min bypass
+        </label>
+      </div>
+      <div style="margin-top:12px;">
+        <label>Block System Features &amp; Settings</label>
+        <div class="chips" id="ffSys"></div>
+      </div>
+      <div class="row" style="margin-top:14px; justify-content:flex-end;">
+        <button class="btn btn-ghost" onclick="closeFocusForm()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveFocusForm()">Save Schedule</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: TEST / LIVE PREVIEW -->
+  <section id="tab-preview" class="hidden">
+    <div class="grid-2" style="align-items:start;">
+      <div class="card">
+        <div class="card-header">
+          <h2>Interactive Phone Preview</h2>
+          <div class="row">
+            <button class="btn btn-ghost btn-sm" onclick="previewFilter='all';renderPreview()">All</button>
+            <button class="btn btn-ghost btn-sm" onclick="previewFilter='routines';renderPreview()">Routines</button>
+            <button class="btn btn-ghost btn-sm" onclick="previewFilter='focus';renderPreview()">Focus-in</button>
+          </div>
+        </div>
+        <div class="phone-frame" id="phonePreview"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Validation &amp; Live JSON</h2>
+          <button class="btn btn-ghost btn-sm" onclick="copyJson()">Copy JSON</button>
+        </div>
+        <div id="validationBox" style="margin-bottom:12px;"></div>
+        <pre id="jsonPreview"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: PUBLISH -->
+  <section id="tab-publish" class="hidden">
+    <div class="card">
+      <h2>One-Click Publish to Route-in App</h2>
+      <p class="muted" style="margin-top:6px;">
+        Publishes directly to <code>purushotthamnayak1-ui/PulseRoutines/main/discovery/catalog.json</code>.
+        Every user tapping <strong>Discovery → ↻</strong> in the app receives your updated routines &amp; Focus-in schedules immediately!
+      </p>
+      <div class="grid-2" style="margin-top:16px;">
+        <div>
+          <label>GitHub Repository (owner/repo)</label>
+          <input id="pubRepo" value="purushotthamnayak1-ui/PulseRoutines" />
+        </div>
+        <div>
+          <label>Fine-grained GitHub Token (stored ONLY in this browser)</label>
+          <input id="pubToken" type="password" placeholder="github_pat_... (Contents: Read & Write)" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:16px;">
+        <button class="btn btn-ok" onclick="publishToGitHub()">🚀 Publish to App Now</button>
+        <button class="btn btn-ghost" onclick="downloadJson()">⬇ Download catalog.json</button>
+        <button class="btn btn-ghost" onclick="document.getElementById('importFile').click()">⬆ Import JSON</button>
+        <input type="file" id="importFile" accept=".json" class="hidden" onchange="importJson(event)" />
+      </div>
+      <div id="publishResult" style="margin-top:14px;"></div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CONDITION_TYPES = [
+  "MANUAL","MODE_ACTIVE","SHAKE_PHONE","TWIST_GESTURE","FLIP_FACE_DOWN","PROXIMITY_NEAR",
+  "LIGHT_BELOW","LIGHT_ABOVE","MAGNET_DETECTED","STEP_MOTION","PRESSURE_CHANGE",
+  "SPECIFIC_TIME","TIME_PERIOD","PLACE","WIFI_NETWORK","WIFI_STRENGTH","WIFI_STATE",
+  "BLUETOOTH_DEVICE","NFC_TAGGED","FLIGHT_MODE","MOBILE_DATA","MOBILE_HOTSPOT",
+  "ANDROID_AUTO_CONNECTED","SAMSUNG_DEX","SMART_VIEW","LINK_TO_WINDOWS",
+  "HEADPHONES_CONNECTED","CHARGING_CONNECTED","BATTERY_BELOW","BATTERY_ABOVE",
+  "BATTERY_LOW","POWER_SAVING","RINGER_MODE","DARK_MODE","APP_OPENED","GAME_PLAYED",
+  "SMS_KEYWORD","NOTIFICATION_RECEIVED","MEDIA_PLAYING","SCREEN_STATE","INCOMING_CALL",
+  "DURING_CALL","CALL_ENDED","ALARM_RINGING","ALARM_DISMISSED"
+];
+const ACTION_TYPES = [
+  "DELAY","PLAY_AUDIO_STANDALONE","PLAY_SIREN","SET_VOLUME","SET_RINGER_MODE","SPEAK_TEXT",
+  "SEND_LIVE_LOCATION","LOCK_SCREEN","SET_LOST_WALLPAPER","SHOW_LOST_SCREEN","RECORD_AUDIO",
+  "RECORD_VIDEO","TAKE_PHOTO","OPEN_APP","TOGGLE_FLASHLIGHT","SET_BRIGHTNESS",
+  "TOGGLE_BATTERY_SAVER","TOGGLE_DND","VIBRATE","SHOW_NOTIFICATION","TOGGLE_WIFI",
+  "TOGGLE_MOBILE_DATA","TOGGLE_LOCATION","OPEN_BLUETOOTH_PANEL"
+];
+const SYSTEM_FEATURES = [
+  ["PACKAGE_INSTALLER","App installer & uninstalls"],
+  ["DEVICE_ADMIN_SETTINGS","Device Admin settings"],
+  ["ACCESSIBILITY_SETTINGS","Accessibility settings"],
+  ["USAGE_ACCESS_SETTINGS","Usage access settings"],
+  ["APP_INFO_SETTINGS","App Info & force stop"],
+  ["DATE_TIME_SETTINGS","Date & time settings"],
+  ["DEVELOPER_OPTIONS","Developer options"],
+  ["PLAY_STORE","Play Store"],
+  ["GENERAL_SETTINGS","All System Settings"]
+];
+const DAY_LABELS = [[1,"M"],[2,"T"],[3,"W"],[4,"T"],[5,"F"],[6,"S"],[7,"S"]];
+const RAW_URL = "https://raw.githubusercontent.com/purushotthamnayak1-ui/PulseRoutines/main/discovery/catalog.json";
+
+let catalog = {
+  schemaVersion: 1,
+  catalogVersion: 1,
+  updatedAt: new Date().toISOString(),
+  routines: [
+    {
+      id: "car-welcome-audio",
+      name: "Car Welcome Alert (Standalone)",
+      description: "Waits 2 seconds after Android Auto connects and speaks a welcome alert without interrupting your music player.",
+      category: "Driving", isMode: false, iconKey: "car", matchMode: "ALL",
+      conditions: [{ type: "ANDROID_AUTO_CONNECTED", valueText: "", intValue: 0, boolValue: true, joiner: "AND" }],
+      actions: [
+        { type: "DELAY", durationSeconds: 2, intValue: 0, textValue: "", boolValue: true },
+        { type: "SPEAK_TEXT", durationSeconds: 0, intValue: 100, textValue: "Drive safe. Route-in car mode is ready.", boolValue: true }
+      ]
+    },
+    {
+      id: "shake-flashlight",
+      name: "Shake for Flashlight",
+      description: "Quickly shake your phone to toggle the camera torch on or off from anywhere.",
+      category: "Quick Gestures", isMode: false, iconKey: "sensor", matchMode: "ALL",
+      conditions: [{ type: "SHAKE_PHONE", valueText: "", intValue: 18, boolValue: true, joiner: "AND" }],
+      actions: [
+        { type: "TOGGLE_FLASHLIGHT", durationSeconds: 0, intValue: 2, textValue: "", boolValue: true },
+        { type: "VIBRATE", durationSeconds: 1, intValue: 100, textValue: "", boolValue: true }
+      ]
+    }
+  ],
+  focusSchedules: [
+    {
+      id: "night-social-detox",
+      name: "Night Social Detox",
+      description: "Blocks Instagram, TikTok, and YouTube from 7:00 PM to 7:00 AM daily with strict anti-uninstall & Settings guards.",
+      category: "Sleep",
+      blockedPackages: ["com.instagram.android","com.zhiliaoapp.musically","com.google.android.youtube"],
+      startMinuteOfDay: 1140, endMinuteOfDay: 420, daysOfWeek: [1,2,3,4,5,6,7],
+      strictMode: true, allowFiveMinBypass: true,
+      blockedSystemFeatures: ["PACKAGE_INSTALLER","DEVICE_ADMIN_SETTINGS","ACCESSIBILITY_SETTINGS","USAGE_ACCESS_SETTINGS","APP_INFO_SETTINGS","DATE_TIME_SETTINGS"]
+    }
+  ]
+};
+
+let dirty = false;
+let editingRoutineIdx = -1;
+let editingFocusIdx = -1;
+let previewFilter = "all";
+let simulatedEnabled = new Set();
+
+const savedTok = localStorage.getItem("routein_gh_pat");
+if (savedTok) document.getElementById("pubToken").value = savedTok;
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  setTimeout(() => el.classList.remove("show"), 2600);
+}
+function markDirty(val = true) {
+  dirty = val;
+  document.getElementById("statusDot").className = val ? "dot dirty" : "dot";
+  document.getElementById("statusText").textContent = `Catalog v${catalog.catalogVersion}${val ? " • Unsaved" : " • Synced"}`;
+  document.getElementById("rCount").textContent = catalog.routines.length;
+  document.getElementById("fCount").textContent = catalog.focusSchedules.length;
+}
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  ["routines","focus","preview","publish"].forEach(id => {
+    document.getElementById("tab-" + id).classList.toggle("hidden", id !== name);
+  });
+  if (name === "preview") renderPreview();
+}
+function fmtMin(m) {
+  const h = Math.floor(m / 60), min = m % 60;
+  const ap = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(min).padStart(2,"0")} ${ap}`;
+}
+function timeToMin(str) {
+  const [h, m] = (str || "00:00").split(":").map(Number);
+  return h * 60 + m;
+}
+function minToTime(m) {
+  return `${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
+}
+
+function renderLists() {
+  markDirty(dirty);
+  const rEl = document.getElementById("routinesList");
+  rEl.innerHTML = catalog.routines.map((r, i) => `
+    <div class="list-item">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>${esc(r.name)}</strong> <span class="badge">${esc(r.category)}</span>
+          <div class="muted" style="margin-top:3px;">${esc(r.description || "")}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px;">${r.conditions.length} IF → ${r.actions.length} THEN • ${r.matchMode}</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost btn-sm" onclick="openRoutineForm(${i})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="delRoutine(${i})">Delete</button>
+        </div>
+      </div>
+    </div>
+  `).join("") || `<div class="muted">No routines yet. Click + New Routine.</div>`;
+
+  const fEl = document.getElementById("focusList");
+  fEl.innerHTML = catalog.focusSchedules.map((f, i) => `
+    <div class="list-item">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <strong>${esc(f.name)}</strong> <span class="badge">${esc(f.category)}</span>
+          ${f.allowFiveMinBypass ? '<span class="badge badge-ok">5m pass</span>' : ''}
+          <div class="muted" style="margin-top:3px;">${esc(f.description || "")}</div>
+          <div class="muted" style="font-size:12px;margin-top:4px;">${fmtMin(f.startMinuteOfDay)} – ${fmtMin(f.endMinuteOfDay)} • ${f.blockedPackages.length} apps • ${(f.blockedSystemFeatures||[]).length} system guards</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost btn-sm" onclick="openFocusForm(${i})">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="delFocus(${i})">Delete</button>
+        </div>
+      </div>
+    </div>
+  `).join("") || `<div class="muted">No Focus-in schedules yet. Click + New Schedule.</div>`;
+}
+
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Routine Form
+function openRoutineForm(idx = -1) {
+  editingRoutineIdx = idx;
+  const r = idx >= 0 ? catalog.routines[idx] : { name:"", category:"Everyday", description:"", matchMode:"ALL", iconKey:"routine", conditions:[{type:"MANUAL",valueText:"",intValue:0,boolValue:true,joiner:"AND"}], actions:[{type:"SHOW_NOTIFICATION",durationSeconds:0,intValue:0,textValue:"",boolValue:true}] };
+  document.getElementById("routineFormTitle").textContent = idx >= 0 ? "Edit Routine Template" : "New Routine Template";
+  document.getElementById("rfName").value = r.name;
+  document.getElementById("rfCat").value = r.category;
+  document.getElementById("rfDesc").value = r.description;
+  document.getElementById("rfMatch").value = r.matchMode;
+  document.getElementById("rfIcon").value = r.iconKey || "routine";
+  document.getElementById("rfConds").innerHTML = "";
+  (r.conditions || []).forEach(c => addCondRow(c));
+  document.getElementById("rfActions").innerHTML = "";
+  (r.actions || []).forEach(a => addActionRow(a));
+  document.getElementById("routineFormCard").classList.remove("hidden");
+  document.getElementById("routineFormCard").scrollIntoView({ behavior:"smooth" });
+}
+function closeRoutineForm() { document.getElementById("routineFormCard").classList.add("hidden"); }
+function addCondRow(c = {type:"MANUAL",valueText:"",intValue:0,boolValue:true,joiner:"AND"}) {
+  const div = document.createElement("div");
+  div.className = "row";
+  div.style.marginBottom = "8px";
+  div.innerHTML = `
+    <select class="c-type" style="flex:2;">${CONDITION_TYPES.map(t => `<option ${t===c.type?"selected":""}>${t}</option>`).join("")}</select>
+    <input class="c-val" style="flex:1.4;" placeholder="Value / SSID / keyword" value="${esc(c.valueText||"")}" />
+    <input class="c-int" type="number" style="flex:0.7;" placeholder="Num" value="${c.intValue ?? 0}" />
+    <select class="c-join" style="flex:0.65;"><option ${c.joiner!=="OR"?"selected":""}>AND</option><option ${c.joiner==="OR"?"selected":""}>OR</option></select>
+    <button class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">×</button>
+  `;
+  document.getElementById("rfConds").appendChild(div);
+}
+function addActionRow(a = {type:"SHOW_NOTIFICATION",durationSeconds:0,intValue:100,textValue:"",boolValue:true}) {
+  const div = document.createElement("div");
+  div.className = "row";
+  div.style.marginBottom = "8px";
+  div.innerHTML = `
+    <select class="a-type" style="flex:2;">${ACTION_TYPES.map(t => `<option ${t===a.type?"selected":""}>${t}</option>`).join("")}</select>
+    <input class="a-text" style="flex:1.5;" placeholder="Message / text / pkg" value="${esc(a.textValue||"")}" />
+    <input class="a-dur" type="number" style="flex:0.6;" placeholder="Sec" value="${a.durationSeconds ?? 0}" />
+    <input class="a-int" type="number" style="flex:0.6;" placeholder="Val" value="${a.intValue ?? 100}" />
+    <button class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">×</button>
+  `;
+  document.getElementById("rfActions").appendChild(div);
+}
+function saveRoutineForm() {
+  const name = document.getElementById("rfName").value.trim();
+  if (!name) return toast("Enter a routine name");
+  const conditions = [...document.querySelectorAll("#rfConds > div")].map(row => ({
+    type: row.querySelector(".c-type").value,
+    valueText: row.querySelector(".c-val").value.trim(),
+    intValue: Number(row.querySelector(".c-int").value || 0),
+    boolValue: true,
+    joiner: row.querySelector(".c-join").value
+  }));
+  const actions = [...document.querySelectorAll("#rfActions > div")].map(row => ({
+    type: row.querySelector(".a-type").value,
+    textValue: row.querySelector(".a-text").value.trim(),
+    durationSeconds: Number(row.querySelector(".a-dur").value || 0),
+    intValue: Number(row.querySelector(".a-int").value || 100),
+    boolValue: true
+  }));
+  const obj = {
+    id: name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || ("r-" + Date.now()),
+    name,
+    category: document.getElementById("rfCat").value.trim() || "Everyday",
+    description: document.getElementById("rfDesc").value.trim(),
+    isMode: false,
+    iconKey: document.getElementById("rfIcon").value,
+    matchMode: document.getElementById("rfMatch").value,
+    conditions, actions
+  };
+  if (editingRoutineIdx >= 0) catalog.routines[editingRoutineIdx] = obj;
+  else catalog.routines.push(obj);
+  markDirty(true); renderLists(); closeRoutineForm(); toast("Routine saved (remember to Publish)");
+}
+function delRoutine(i) {
+  catalog.routines.splice(i, 1);
+  markDirty(true); renderLists(); toast("Routine removed");
+}
+
+// Focus Form
+let formDays = new Set([1,2,3,4,5,6,7]);
+let formSys = new Set();
+function openFocusForm(idx = -1) {
+  editingFocusIdx = idx;
+  const f = idx >= 0 ? catalog.focusSchedules[idx] : {
+    name:"", category:"Focus", description:"", startMinuteOfDay:1140, endMinuteOfDay:420,
+    daysOfWeek:[1,2,3,4,5,6,7], blockedPackages:["com.instagram.android"],
+    strictMode:true, allowFiveMinBypass:false,
+    blockedSystemFeatures:["PACKAGE_INSTALLER","DEVICE_ADMIN_SETTINGS","ACCESSIBILITY_SETTINGS","DATE_TIME_SETTINGS"]
+  };
+  document.getElementById("focusFormTitle").textContent = idx >= 0 ? "Edit Focus-in Schedule" : "New Focus-in Schedule";
+  document.getElementById("ffName").value = f.name;
+  document.getElementById("ffCat").value = f.category;
+  document.getElementById("ffDesc").value = f.description;
+  document.getElementById("ffStart").value = minToTime(f.startMinuteOfDay);
+  document.getElementById("ffEnd").value = minToTime(f.endMinuteOfDay);
+  document.getElementById("ffPkgs").value = (f.blockedPackages || []).join(", ");
+  document.getElementById("ffStrict").checked = !!f.strictMode;
+  document.getElementById("ffBypass").checked = !!f.allowFiveMinBypass;
+  formDays = new Set(f.daysOfWeek || [1,2,3,4,5,6,7]);
+  formSys = new Set(f.blockedSystemFeatures || []);
+  renderFocusChips();
+  document.getElementById("focusFormCard").classList.remove("hidden");
+  document.getElementById("focusFormCard").scrollIntoView({ behavior:"smooth" });
+}
+function closeFocusForm() { document.getElementById("focusFormCard").classList.add("hidden"); }
+function renderFocusChips() {
+  document.getElementById("ffDays").innerHTML = DAY_LABELS.map(([d, lbl]) =>
+    `<span class="chip ${formDays.has(d)?"on":""}" onclick="toggleDay(${d})">${lbl}</span>`
+  ).join("");
+  document.getElementById("ffSys").innerHTML = SYSTEM_FEATURES.map(([k, lbl]) =>
+    `<span class="chip ${formSys.has(k)?"on":""}" onclick="toggleSys('${k}')">${lbl}</span>`
+  ).join("");
+}
+function toggleDay(d) { formDays.has(d) ? formDays.delete(d) : formDays.add(d); renderFocusChips(); }
+function toggleSys(k) { formSys.has(k) ? formSys.delete(k) : formSys.add(k); renderFocusChips(); }
+function addPresetPkg(p) {
+  const input = document.getElementById("ffPkgs");
+  const cur = input.value.split(",").map(s => s.trim()).filter(Boolean);
+  if (!cur.includes(p)) cur.push(p);
+  input.value = cur.join(", ");
+}
+function saveFocusForm() {
+  const name = document.getElementById("ffName").value.trim();
+  if (!name) return toast("Enter a schedule name");
+  const pkgs = document.getElementById("ffPkgs").value.split(",").map(s => s.trim()).filter(Boolean);
+  if (!pkgs.length && !formSys.size) return toast("Add at least 1 app package or system guard");
+  const obj = {
+    id: name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || ("f-" + Date.now()),
+    name,
+    category: document.getElementById("ffCat").value.trim() || "Focus",
+    description: document.getElementById("ffDesc").value.trim(),
+    blockedPackages: pkgs,
+    startMinuteOfDay: timeToMin(document.getElementById("ffStart").value),
+    endMinuteOfDay: timeToMin(document.getElementById("ffEnd").value),
+    daysOfWeek: [...formDays].sort((a,b)=>a-b),
+    strictMode: document.getElementById("ffStrict").checked,
+    allowFiveMinBypass: document.getElementById("ffBypass").checked,
+    blockedSystemFeatures: [...formSys]
+  };
+  if (editingFocusIdx >= 0) catalog.focusSchedules[editingFocusIdx] = obj;
+  else catalog.focusSchedules.push(obj);
+  markDirty(true); renderLists(); closeFocusForm(); toast("Schedule saved (remember to Publish)");
+}
+function delFocus(i) {
+  catalog.focusSchedules.splice(i, 1);
+  markDirty(true); renderLists(); toast("Schedule removed");
+}
+
+// Test / Live Preview
+function renderPreview() {
+  const phone = document.getElementById("phonePreview");
+  const showR = previewFilter === "all" || previewFilter === "routines";
+  const showF = previewFilter === "all" || previewFilter === "focus";
+  const cards = [];
+  if (showR) {
+    catalog.routines.forEach(r => {
+      const en = simulatedEnabled.has("r:"+r.id);
+      cards.push(`<div class="list-item" style="background:rgba(255,255,255,0.05);">
+        <div class="row" style="justify-content:space-between;align-items:flex-start;">
+          <div style="flex:1;"><strong style="font-size:13.5px;">${esc(r.name)}</strong>
+            <div style="font-size:11px;color:var(--accent);margin-top:2px;">${esc(r.category)} • ${r.conditions.length} IF → ${r.actions.length} THEN</div>
+            <div class="muted" style="font-size:11.5px;margin-top:4px;">${esc(r.description)}</div>
+          </div>
+          <button class="btn ${en?"btn-ok":"btn-primary"} btn-sm" onclick="toggleSim('r:${esc(r.id)}')">${en?"✓ On":"Enable"}</button>
+        </div>
+      </div>`);
+    });
+  }
+  if (showF) {
+    catalog.focusSchedules.forEach(f => {
+      const en = simulatedEnabled.has("f:"+f.id);
+      cards.push(`<div class="list-item" style="background:rgba(242,102,73,0.08);border-color:rgba(242,102,73,0.3);">
+        <div class="row" style="justify-content:space-between;align-items:flex-start;">
+          <div style="flex:1;"><strong style="font-size:13.5px;">${esc(f.name)}</strong>
+            <div style="font-size:11px;color:var(--accent);margin-top:2px;">${fmtMin(f.startMinuteOfDay)} – ${fmtMin(f.endMinuteOfDay)} • ${f.blockedPackages.length} apps</div>
+            <div class="muted" style="font-size:11.5px;margin-top:4px;">${esc(f.description)}</div>
+          </div>
+          <button class="btn ${en?"btn-ok":"btn-primary"} btn-sm" onclick="toggleSim('f:${esc(f.id)}')">${en?"✓ On":"Enable"}</button>
+        </div>
+      </div>`);
+    });
+  }
+  phone.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:12px;">
+    <strong style="font-size:17px;">Discovery</strong>
+    <span class="badge badge-ok">v${catalog.catalogVersion}</span>
+  </div>${cards.join("") || '<div class="muted">Nothing matches this filter.</div>'}`;
+
+  const issues = [];
+  catalog.routines.forEach(r => { if (!r.conditions.length || !r.actions.length) issues.push(`Routine "${r.name}" needs ≥1 IF & ≥1 THEN.`); });
+  catalog.focusSchedules.forEach(f => { if (!f.daysOfWeek.length) issues.push(`Schedule "${f.name}" has no active days.`); });
+  document.getElementById("validationBox").innerHTML = issues.length
+    ? `<div class="badge" style="display:block;padding:10px;border-radius:12px;">⚠ ${issues.join("<br>⚠ ")}</div>`
+    : `<div class="badge badge-ok" style="display:block;padding:10px;border-radius:12px;">✓ All ${catalog.routines.length} routines &amp; ${catalog.focusSchedules.length} Focus-in schedules valid and ready to publish!</div>`;
+  document.getElementById("jsonPreview").textContent = JSON.stringify(catalog, null, 2);
+}
+function toggleSim(k) { simulatedEnabled.has(k) ? simulatedEnabled.delete(k) : simulatedEnabled.add(k); renderPreview(); }
+
+// GitHub Live Sync & One-Click Publish
+async function loadLiveFromGitHub() {
+  try {
+    const res = await fetch(`${RAW_URL}?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    catalog = await res.json();
+    markDirty(false); renderLists(); if (!document.getElementById("tab-preview").classList.contains("hidden")) renderPreview();
+    toast(`Loaded live catalog v${catalog.catalogVersion}`);
+  } catch (e) {
+    toast("Offline — using local draft");
+  }
+}
+async function publishToGitHub() {
+  const repo = document.getElementById("pubRepo").value.trim();
+  const token = document.getElementById("pubToken").value.trim();
+  const box = document.getElementById("publishResult");
+  if (!token) { box.innerHTML = `<div class="badge">Enter a fine-grained GitHub token with Contents: Write permission first.</div>`; return; }
+  localStorage.setItem("routein_gh_pat", token);
+  box.innerHTML = `<div class="muted">Publishing to GitHub…</div>`;
+  try {
+    const apiUrl = `https://api.github.com/repos/${repo}/contents/discovery/catalog.json`;
+    let sha = undefined;
+    const getRes = await fetch(apiUrl, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
+    if (getRes.ok) { const j = await getRes.json(); sha = j.sha; }
+    catalog.catalogVersion = Number(catalog.catalogVersion || 0) + 1;
+    catalog.updatedAt = new Date().toISOString();
+    const content = btoa(unescape(encodeURIComponent(JSON.stringify(catalog, null, 2) + "\n")));
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `Publish Discovery catalog v${catalog.catalogVersion} via Web Console`,
+        content, sha, branch: "main"
+      })
+    });
+    if (!putRes.ok) { const err = await putRes.text(); throw new Error(`HTTP ${putRes.status}: ${err}`); }
+    const done = await putRes.json();
+    markDirty(false); renderLists();
+    box.innerHTML = `<div class="badge badge-ok" style="display:block;padding:12px;border-radius:14px;">
+      ✓ Published <strong>Catalog v${catalog.catalogVersion}</strong> live! Users get it immediately when tapping <strong>Discovery → ↻</strong>.<br/>
+      <a href="${done.commit.html_url}" target="_blank" style="color:#86efac;">View commit on GitHub ↗</a>
+    </div>`;
+    toast(`Published v${catalog.catalogVersion}!`);
+  } catch (e) {
+    box.innerHTML = `<div class="badge" style="display:block;padding:12px;border-radius:14px;">Publish failed: ${esc(e.message)}</div>`;
+  }
+}
+function copyJson() {
+  navigator.clipboard.writeText(JSON.stringify(catalog, null, 2));
+  toast("Copied catalog.json to clipboard");
+}
+function downloadJson() {
+  const blob = new Blob([JSON.stringify(catalog, null, 2)], { type:"application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "catalog.json"; a.click();
+}
+function importJson(e) {
+  const file = e.target.files[0]; if (!file) return;
+  file.text().then(raw => {
+    catalog = JSON.parse(raw); markDirty(true); renderLists(); toast("Imported catalog.json");
+  }).catch(() => toast("Invalid JSON file"));
+}
+
+renderLists();
+loadLiveFromGitHub();
+</script>
+</body>
+</html>

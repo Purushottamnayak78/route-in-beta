@@ -52,6 +52,7 @@ import com.pulseroutines.app.domain.model.UserProfile
 import com.pulseroutines.app.engine.SensorMonitorService
 import com.pulseroutines.app.engine.TriggerMatcher
 import com.pulseroutines.app.ui.components.FrostedGlassCard
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
 import com.pulseroutines.app.focusin.domain.BlockRule
@@ -84,6 +85,7 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onOpenRoutines: () -> Unit,
     onOpenFocusIn: () -> Unit = {},
+    onOpenDiscovery: () -> Unit = {},
     onOpenHistory: () -> Unit,
     onOpenLostMode: () -> Unit,
     onStopAll: () -> Unit,
@@ -451,6 +453,34 @@ fun DashboardScreen(
                         )
                         Text("Screen time", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     }
+                }
+            }
+        }
+
+        // Discovery card: pre-configured routines & predefined Focus-in schedules from Web Console
+        item {
+            StackedGroupCard(modifier = Modifier.bouncyClick(scaleDown = 0.985f, onClick = onOpenDiscovery)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(glass.coralBg.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Explore, contentDescription = null, tint = glass.coralBg, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Discover templates", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                        Text("1-tap routines & Focus-in schedules from Web Console", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                    Text("Browse", style = MaterialTheme.typography.labelLarge, color = glass.coralBg)
                 }
             }
         }

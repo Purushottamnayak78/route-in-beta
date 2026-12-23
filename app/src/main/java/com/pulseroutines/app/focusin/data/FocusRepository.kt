@@ -45,7 +45,7 @@ class FocusRepository(
     suspend fun refreshTimeAnchor(rules: List<BlockRule>? = null) {
         val currentRules = rules ?: getAllRulesOnce()
         val now = effectiveNowMillis()
-        val latestUnlock = ScheduleTimeEvaluator.getLatestActiveStrictUnlockMillis(currentRules, now)
+        val latestUnlock = ScheduleTimeEvaluator.getLatestActiveRunningUnlockMillis(currentRules, now)
         if (latestUnlock != null) {
             val existingAnchor = preferences.getAnchor()
             val bootCount = readBootCount()
@@ -83,11 +83,18 @@ class FocusRepository(
         val existing = ruleDao.getById(rule.id)?.toDomain()
             ?: return RuleMutationResult.Invalid("Schedule not found.")
         val now = effectiveNowMillis()
-        val strictWindow = ScheduleTimeEvaluator.getStrictLockWindow(existing, now)
-        if (strictWindow != null) {
-            return RuleMutationResult.Locked(existing.name, strictWindow.endMillis, strictWindow.remainingMillis(now))
+        val activeWindow = ScheduleTimeEvaluator.getActiveWindow(existing, now)
+        if (activeWindow != null) {
+            return RuleMutationResult.Locked(existing.name, activeWindow.endMillis, activeWindow.remainingMillis(now))
         }
-        ruleDao.update(BlockRuleEntity.fromDomain(rule))
+        ruleDao.update(
+            BlockRuleEntity.fromDomain(
+                rule.copy(
+                    bypassUsedForWindowStart = existing.bypassUsedForWindowStart,
+                    bypassUntilMillis = existing.bypassUntilMillis
+                )
+            )
+        )
         refreshTimeAnchor()
         return RuleMutationResult.Success(rule.id)
     }
@@ -97,9 +104,9 @@ class FocusRepository(
             ?: return RuleMutationResult.Invalid("Schedule not found.")
         val now = effectiveNowMillis()
         if (!enabled) {
-            val strictWindow = ScheduleTimeEvaluator.getStrictLockWindow(existing, now)
-            if (strictWindow != null) {
-                return RuleMutationResult.Locked(existing.name, strictWindow.endMillis, strictWindow.remainingMillis(now))
+            val activeWindow = ScheduleTimeEvaluator.getActiveWindow(existing, now)
+            if (activeWindow != null) {
+                return RuleMutationResult.Locked(existing.name, activeWindow.endMillis, activeWindow.remainingMillis(now))
             }
         }
         ruleDao.update(BlockRuleEntity.fromDomain(existing.copy(isEnabled = enabled)))
@@ -111,13 +118,31 @@ class FocusRepository(
         val existing = ruleDao.getById(ruleId)?.toDomain()
             ?: return RuleMutationResult.Invalid("Schedule not found.")
         val now = effectiveNowMillis()
-        val strictWindow = ScheduleTimeEvaluator.getStrictLockWindow(existing, now)
-        if (strictWindow != null) {
-            return RuleMutationResult.Locked(existing.name, strictWindow.endMillis, strictWindow.remainingMillis(now))
+        val activeWindow = ScheduleTimeEvaluator.getActiveWindow(existing, now)
+        if (activeWindow != null) {
+            return RuleMutationResult.Locked(existing.name, activeWindow.endMillis, activeWindow.remainingMillis(now))
         }
         ruleDao.delete(BlockRuleEntity.fromDomain(existing))
         refreshTimeAnchor()
         return RuleMutationResult.Success(ruleId)
+    }
+
+    suspend fun activateFiveMinBypass(ruleId: Long): RuleMutationResult {
+        val existing = ruleDao.getById(ruleId)?.toDomain()
+            ?: return RuleMutationResult.Invalid("Schedule not found.")
+        val now = effectiveNowMillis()
+        val activeWindow = ScheduleTimeEvaluator.getActiveWindow(existing, now)
+            ?: return RuleMutationResult.Invalid("This schedule is not running right now.")
+        if (!existing.allowFiveMinBypass) {
+            return RuleMutationResult.Invalid("5-min bypass is disabled for \"${existing.name}\".")
+        }
+        if (existing.hasUsedBypassForWindow(activeWindow.startMillis)) {
+            return RuleMutationResult.Invalid("Your one-time 5-min pass for this window was already used.")
+        }
+        val until = minOf(now + ScheduleTimeEvaluator.FIVE_MIN_BYPASS_MILLIS, activeWindow.endMillis)
+        ruleDao.updateBypass(existing.id, activeWindow.startMillis, until)
+        logBlockedAttempt("focus-in.bypass", existing.name, "BYPASS_5M")
+        return RuleMutationResult.Success(existing.id)
     }
 
     suspend fun hasAnyActiveStrictLock(): Boolean {
@@ -125,6 +150,13 @@ class FocusRepository(
         val rules = getAllRulesOnce()
         refreshTimeAnchor(rules)
         return ScheduleTimeEvaluator.hasAnyActiveStrictLock(rules, now)
+    }
+
+    suspend fun hasAnyRunningRule(): Boolean {
+        val now = effectiveNowMillis()
+        val rules = getAllRulesOnce()
+        refreshTimeAnchor(rules)
+        return ScheduleTimeEvaluator.hasAnyRunningRule(rules, now)
     }
 
     suspend fun logBlockedAttempt(packageName: String, ruleName: String, reason: String) {
@@ -140,7 +172,9 @@ class FocusRepository(
 
     private fun validateRule(rule: BlockRule): String? {
         if (rule.name.isBlank()) return "Enter a schedule name."
-        if (rule.blockedPackages.isEmpty()) return "Pick at least one app to block."
+        if (rule.blockedPackages.isEmpty() && rule.blockedSystemFeatures.isEmpty()) {
+            return "Pick at least one app or system feature to block."
+        }
         if (rule.daysOfWeek.isEmpty()) return "Pick at least one day."
         if (rule.startMinuteOfDay !in 0..1439 || rule.endMinuteOfDay !in 0..1439) return "Invalid time range."
         return null

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,15 +24,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,6 +72,7 @@ import com.pulseroutines.app.focusin.data.BlockAttemptEntity
 import com.pulseroutines.app.focusin.domain.BlockRule
 import com.pulseroutines.app.focusin.domain.FocusProtectionStatus
 import com.pulseroutines.app.focusin.domain.ScheduleTimeEvaluator
+import com.pulseroutines.app.focusin.domain.SystemBlockFeature
 import com.pulseroutines.app.ui.components.InfoTooltipButton
 import com.pulseroutines.app.ui.components.StackedDivider
 import com.pulseroutines.app.ui.components.StackedGroupCard
@@ -77,7 +81,10 @@ import com.pulseroutines.app.ui.theme.LocalGlassPalette
 
 /**
  * Integrated Focus-in Digital Wellbeing app blocker matching Route-in's minimal stacked aesthetic.
+ * Running schedules are completely locked (NO edit, NO delete, NO disable toggle), with optional
+ * one-time 5-minute bypass and selectable system feature/Settings blocks.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusInScreen(
     rules: List<BlockRule>,
@@ -90,7 +97,9 @@ fun FocusInScreen(
     onToggleRule: (Long, Boolean) -> Unit,
     onEditRule: (BlockRule) -> Unit,
     onDeleteRule: (BlockRule) -> Unit,
+    onUseFiveMinBypass: (BlockRule) -> Unit,
     onCreateRule: () -> Unit,
+    onOpenDiscovery: () -> Unit = {},
     onOpenAccessibility: () -> Unit,
     onOpenDeviceAdmin: () -> Unit,
     onOpenUsageAccess: () -> Unit,
@@ -100,13 +109,14 @@ fun FocusInScreen(
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
     var showShieldChecklist by remember { mutableStateOf(!protectionStatus.isCoreProtectionReady) }
+    var bypassTargetRule by remember { mutableStateOf<BlockRule?>(null) }
 
     val scrollPx by remember {
         derivedStateOf { listState.firstVisibleItemIndex * 240f + listState.firstVisibleItemScrollOffset }
     }
     LaunchedEffect(scrollPx) { onScrollChanged(scrollPx) }
 
-    val activeStrictUnlock = ScheduleTimeEvaluator.getLatestActiveStrictUnlockMillis(rules, nowMillis)
+    val activeUnlock = ScheduleTimeEvaluator.getLatestActiveRunningUnlockMillis(rules, nowMillis)
     val activeRulesCount = rules.count { ScheduleTimeEvaluator.isActive(it, nowMillis) }
 
     LazyColumn(
@@ -124,44 +134,61 @@ fun FocusInScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Focus-in", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                     Text(
                         text = when {
-                            activeStrictUnlock != null -> "Strict lock • ${ScheduleTimeEvaluator.formatShortDuration(activeStrictUnlock - nowMillis)} left"
+                            activeUnlock != null -> "Schedule locked • ${ScheduleTimeEvaluator.formatShortDuration(activeUnlock - nowMillis)} left"
                             protectionStatus.isCoreProtectionReady -> "Shield armed • Anti-uninstall ready"
                             else -> "Finish setup to block & guard apps"
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (activeStrictUnlock != null) glass.coralBg else colors.onSurfaceVariant
+                        color = if (activeUnlock != null) glass.coralBg else colors.onSurfaceVariant
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A).copy(alpha = 0.16f) else glass.coralBg.copy(alpha = 0.16f))
-                        .border(
-                            1.dp,
-                            if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A).copy(alpha = 0.4f) else glass.coralBg.copy(alpha = 0.4f),
-                            RoundedCornerShape(99.dp)
-                        )
-                        .bouncyClick { showShieldChecklist = !showShieldChecklist }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A) else glass.coralBg,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "${protectionStatus.enabledCount}/5",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A) else glass.coralBg
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(glass.glassSurface)
+                            .border(1.dp, glass.glassBorder, RoundedCornerShape(99.dp))
+                            .bouncyClick(onClick = onOpenDiscovery)
+                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Explore, contentDescription = "Discovery", tint = glass.coralBg, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Discover", style = MaterialTheme.typography.labelSmall, color = colors.onSurface)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A).copy(alpha = 0.16f) else glass.coralBg.copy(alpha = 0.16f))
+                            .border(
+                                1.dp,
+                                if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A).copy(alpha = 0.4f) else glass.coralBg.copy(alpha = 0.4f),
+                                RoundedCornerShape(99.dp)
+                            )
+                            .bouncyClick { showShieldChecklist = !showShieldChecklist }
+                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A) else glass.coralBg,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "${protectionStatus.enabledCount}/5",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (protectionStatus.isCoreProtectionReady) Color(0xFF16A34A) else glass.coralBg
+                            )
+                        }
                     }
                 }
             }
@@ -192,14 +219,14 @@ fun FocusInScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             InfoTooltipButton(
                                 title = "How Uninstall Prevention Works",
-                                explanation = "Accessibility blocks restricted apps and locks Settings/Package Installer/Clock during strict windows. Device Admin blocks direct uninstall in normal mode. Note: blocking uninstall in Android Safe Mode requires Device Owner setup via ADB."
+                                explanation = "Accessibility blocks restricted apps and locks Package Installer, Device Admin, and any selected System Settings during active windows. Device Admin blocks direct uninstall in normal mode. Note: blocking uninstall in Safe Mode requires Device Owner setup via ADB."
                             )
                         }
                     }
                     StackedDivider()
-                    GuardRow("App Blocker (Accessibility)", "Blocks apps & locks Settings tamper", protectionStatus.hasAccessibilityEnabled, onOpenAccessibility)
+                    GuardRow("App Blocker (Accessibility)", "Blocks apps, Installer & Settings tamper", protectionStatus.hasAccessibilityEnabled, onOpenAccessibility)
                     StackedDivider()
-                    GuardRow("Anti-Uninstall (Device Admin)", "Blocks uninstall during strict locks", protectionStatus.hasDeviceAdmin, onOpenDeviceAdmin)
+                    GuardRow("Anti-Uninstall (Device Admin)", "Blocks uninstall during active schedules", protectionStatus.hasDeviceAdmin, onOpenDeviceAdmin)
                     StackedDivider()
                     GuardRow("Usage Access", "Backup blocker & today's screen time", protectionStatus.hasUsageAccess, onOpenUsageAccess)
                     StackedDivider()
@@ -245,7 +272,7 @@ fun FocusInScreen(
                         Text("No block schedules yet", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Tap + to block Instagram, YouTube, or any app on a strict time window (e.g., 7:00 PM – 7:00 AM).",
+                            "Tap + to block Instagram, YouTube, Package Installer, or Admin Settings on a strict schedule.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
                         )
@@ -257,11 +284,18 @@ fun FocusInScreen(
                 StackedGroupCard {
                     rules.forEachIndexed { idx, rule ->
                         val activeWindow = ScheduleTimeEvaluator.getActiveWindow(rule, nowMillis)
-                        val isLocked = activeWindow != null && rule.strictMode
+                        val isRunning = activeWindow != null
+                        val bypassActive = activeWindow != null && rule.isBypassActiveForWindow(activeWindow.startMillis, nowMillis)
+                        val canUseBypass = activeWindow != null && rule.canUseBypassForWindow(activeWindow.startMillis, nowMillis)
+                        val bypassUsed = activeWindow != null && rule.hasUsedBypassForWindow(activeWindow.startMillis) && !bypassActive
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .bouncyClick(scaleDown = 0.985f) { onEditRule(rule) }
+                                .then(
+                                    if (!isRunning) Modifier.bouncyClick(scaleDown = 0.985f) { onEditRule(rule) }
+                                    else Modifier
+                                )
                                 .padding(horizontal = 16.dp, vertical = 14.dp)
                         ) {
                             Row(
@@ -272,53 +306,145 @@ fun FocusInScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isLocked) glass.coralBg else if (rule.isEnabled) glass.inkTileBg else colors.surfaceVariant),
+                                        .background(
+                                            when {
+                                                bypassActive -> Color(0xFF16A34A)
+                                                isRunning -> glass.coralBg
+                                                rule.isEnabled -> glass.inkTileBg
+                                                else -> colors.surfaceVariant
+                                            }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Shield,
+                                        imageVector = when {
+                                            bypassActive -> Icons.Rounded.Timer
+                                            isRunning -> Icons.Rounded.Lock
+                                            else -> Icons.Rounded.Shield
+                                        },
                                         contentDescription = null,
-                                        tint = if (isLocked) glass.coralFg else if (rule.isEnabled) glass.inkTileFg else colors.onSurfaceVariant,
+                                        tint = when {
+                                            bypassActive -> Color.White
+                                            isRunning -> glass.coralFg
+                                            rule.isEnabled -> glass.inkTileFg
+                                            else -> colors.onSurfaceVariant
+                                        },
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(rule.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                                    val appPart = if (rule.blockedPackages.isEmpty()) "System only"
+                                    else "${rule.blockedPackages.size} app${if (rule.blockedPackages.size == 1) "" else "s"}"
+                                    val sysPart = if (rule.blockedSystemFeatures.isNotEmpty()) " • ${rule.blockedSystemFeatures.size} sys" else ""
                                     Text(
-                                        "${ScheduleTimeEvaluator.formatTimeRange(rule.startMinuteOfDay, rule.endMinuteOfDay)} • ${rule.blockedPackages.size} app${if (rule.blockedPackages.size == 1) "" else "s"}",
+                                        "${ScheduleTimeEvaluator.formatTimeRange(rule.startMinuteOfDay, rule.endMinuteOfDay)} • $appPart$sysPart",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colors.onSurfaceVariant
                                     )
                                     Text(
-                                        "${ScheduleTimeEvaluator.formatDaysSummary(rule.daysOfWeek)}${if (rule.strictMode) " • Strict lock" else ""}",
+                                        buildString {
+                                            append(ScheduleTimeEvaluator.formatDaysSummary(rule.daysOfWeek))
+                                            if (rule.strictMode) append(" • Strict")
+                                            if (rule.allowFiveMinBypass) append(" • 5m pass")
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isLocked) glass.coralBg else colors.onSurfaceVariant
+                                        color = if (isRunning) glass.coralBg else colors.onSurfaceVariant
                                     )
                                 }
-                                if (!isLocked) {
+
+                                // Running schedules have NO edit, NO delete, and NO turn-off toggle!
+                                if (isRunning) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(glass.coralBg.copy(alpha = 0.14f))
+                                            .border(1.dp, glass.coralBg.copy(alpha = 0.4f), RoundedCornerShape(99.dp))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = glass.coralBg, modifier = Modifier.size(12.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("LOCKED", style = MaterialTheme.typography.labelSmall, color = glass.coralBg)
+                                        }
+                                    }
+                                } else {
                                     IconButton(onClick = { onDeleteRule(rule) }, modifier = Modifier.size(30.dp)) {
                                         Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                     }
+                                    Switch(
+                                        checked = rule.isEnabled,
+                                        onCheckedChange = { onToggleRule(rule.id, it) }
+                                    )
                                 }
-                                Switch(
-                                    checked = rule.isEnabled,
-                                    onCheckedChange = { onToggleRule(rule.id, it) }
-                                )
+                            }
+
+                            if (rule.blockedSystemFeatures.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rule.blockedSystemFeatures.mapNotNull { SystemBlockFeature.fromKey(it) }.take(4).forEach { f ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(colors.surfaceVariant.copy(alpha = 0.7f))
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(f.label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                    if (rule.blockedSystemFeatures.size > 4) {
+                                        Text(
+                                            "+${rule.blockedSystemFeatures.size - 4} more",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.onSurfaceVariant,
+                                            modifier = Modifier.align(Alignment.CenterVertically)
+                                        )
+                                    }
+                                }
                             }
 
                             if (activeWindow != null) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 LinearProgressIndicator(
                                     progress = { activeWindow.progress(nowMillis) },
                                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(99.dp))
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "${if (isLocked) "Strictly locked" else "Blocking"} • ${ScheduleTimeEvaluator.formatCountdown(activeWindow.remainingMillis(nowMillis))} left",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = glass.coralBg
-                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = when {
+                                            bypassActive -> "5-min pass active • ${ScheduleTimeEvaluator.formatCountdown(rule.bypassUntilMillis - nowMillis)} left"
+                                            else -> "Locked • ${ScheduleTimeEvaluator.formatCountdown(activeWindow.remainingMillis(nowMillis))} left"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (bypassActive) Color(0xFF16A34A) else glass.coralBg
+                                    )
+                                    if (bypassUsed) {
+                                        Text("5m pass used", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                    }
+                                }
+
+                                if (canUseBypass) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    OutlinedButton(
+                                        onClick = { bypassTargetRule = rule },
+                                        shape = RoundedCornerShape(99.dp),
+                                        modifier = Modifier.fillMaxWidth().height(38.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Use 5-min bypass (once)", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
                         }
                         if (idx != rules.lastIndex) StackedDivider()
@@ -347,15 +473,24 @@ fun FocusInScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (attempt.reason == "APP_BLOCK") Icons.Rounded.Lock else Icons.Rounded.WarningAmber,
+                                imageVector = when (attempt.reason) {
+                                    "BYPASS_5M" -> Icons.Rounded.Timer
+                                    "APP_BLOCK" -> Icons.Rounded.Lock
+                                    else -> Icons.Rounded.WarningAmber
+                                },
                                 contentDescription = null,
-                                tint = glass.coralBg,
+                                tint = if (attempt.reason == "BYPASS_5M") Color(0xFF16A34A) else glass.coralBg,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(attempt.ruleName, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                                Text(attempt.packageName.substringAfterLast('.'), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                                Text(
+                                    if (attempt.reason == "BYPASS_5M") "One-time 5-min pass started"
+                                    else attempt.packageName.substringAfterLast('.'),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant
+                                )
                             }
                             Text(
                                 text = ScheduleTimeEvaluator.formatEpochTime(attempt.timestampMillis),
@@ -368,6 +503,25 @@ fun FocusInScreen(
                 }
             }
         }
+    }
+
+    bypassTargetRule?.let { target ->
+        AlertDialog(
+            onDismissRequest = { bypassTargetRule = null },
+            title = { Text("Use 5-min bypass?") },
+            text = {
+                Text("Apps blocked by \"${target.name}\" will unlock for 5 minutes ONLY ONCE during this schedule window. System settings, Installer, and Device Admin remain locked.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    bypassTargetRule = null
+                    onUseFiveMinBypass(target)
+                }) { Text("Unlock 5 mins") }
+            },
+            dismissButton = {
+                TextButton(onClick = { bypassTargetRule = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -427,7 +581,7 @@ private fun GuardRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FocusRuleEditorSheet(
     initial: BlockRule?,
@@ -443,6 +597,7 @@ fun FocusRuleEditorSheet(
     var startMin by remember { mutableIntStateOf(initial?.startMinuteOfDay ?: 19 * 60) }
     var endMin by remember { mutableIntStateOf(initial?.endMinuteOfDay ?: 7 * 60) }
     var strictMode by remember { mutableStateOf(initial?.strictMode ?: true) }
+    var allowFiveMinBypass by remember { mutableStateOf(initial?.allowFiveMinBypass ?: false) }
     val selectedDays = remember {
         mutableStateListOf<Int>().apply {
             addAll(initial?.daysOfWeek ?: setOf(1, 2, 3, 4, 5, 6, 7))
@@ -451,6 +606,11 @@ fun FocusRuleEditorSheet(
     val selectedApps = remember {
         mutableStateListOf<String>().apply {
             addAll(initial?.blockedPackages.orEmpty())
+        }
+    }
+    val selectedSystemFeatures = remember {
+        mutableStateListOf<String>().apply {
+            addAll(initial?.blockedSystemFeatures ?: SystemBlockFeature.defaultStrictSet)
         }
     }
     var appQuery by remember { mutableStateOf("") }
@@ -523,7 +683,7 @@ fun FocusRuleEditorSheet(
                 }
             }
 
-            // Strict No-Bypass & Uninstall Guard toggle
+            // Strict lock + One-time 5-min bypass toggles
             StackedGroupCard {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -531,14 +691,72 @@ fun FocusRuleEditorSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Strict no-bypass lock", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                        Text("Strict anti-tamper lock", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                         Text(
-                            "Blocks disabling, editing, deleting, Settings tamper & uninstalling during this window.",
+                            "Any running schedule blocks Edit, Delete & Off automatically. Strict mode also enforces uninstall & clock guards.",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant
                         )
                     }
                     Switch(checked = strictMode, onCheckedChange = { strictMode = it })
+                }
+                StackedDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Allow 5-min bypass (once)", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            InfoTooltipButton(
+                                title = "One-Time 5-Min Bypass",
+                                explanation = "Lets you temporarily unlock the blocked apps in this schedule for 5 minutes — ONLY ONCE per active window. System settings, Installer, and Device Admin guards stay locked."
+                            )
+                        }
+                        Text(
+                            "Emergency pass • auto re-locks after 5 minutes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = allowFiveMinBypass, onCheckedChange = { allowFiveMinBypass = it })
+                }
+            }
+
+            // Block System Features & Specific Settings
+            Text(
+                "Block system features & settings (${selectedSystemFeatures.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface
+            )
+            StackedGroupCard {
+                SystemBlockFeature.entries.forEachIndexed { idx, feature ->
+                    val checked = feature.key in selectedSystemFeatures
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (checked) selectedSystemFeatures.remove(feature.key)
+                                else selectedSystemFeatures.add(feature.key)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(feature.label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+                            Text(feature.description, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { on ->
+                                if (on && feature.key !in selectedSystemFeatures) selectedSystemFeatures.add(feature.key)
+                                else if (!on) selectedSystemFeatures.remove(feature.key)
+                            }
+                        )
+                    }
+                    if (idx != SystemBlockFeature.entries.lastIndex) StackedDivider()
                 }
             }
 
@@ -594,7 +812,8 @@ fun FocusRuleEditorSheet(
                     when {
                         name.isBlank() -> errorMsg = "Enter a schedule name."
                         selectedDays.isEmpty() -> errorMsg = "Pick at least one day."
-                        selectedApps.isEmpty() -> errorMsg = "Select at least one app to block."
+                        selectedApps.isEmpty() && selectedSystemFeatures.isEmpty() ->
+                            errorMsg = "Select at least one app or system feature to block."
                         else -> onSave(
                             BlockRule(
                                 id = initial?.id ?: 0L,
@@ -605,6 +824,10 @@ fun FocusRuleEditorSheet(
                                 daysOfWeek = selectedDays.toSet(),
                                 isEnabled = initial?.isEnabled ?: true,
                                 strictMode = strictMode,
+                                allowFiveMinBypass = allowFiveMinBypass,
+                                bypassUsedForWindowStart = initial?.bypassUsedForWindowStart ?: 0L,
+                                bypassUntilMillis = initial?.bypassUntilMillis ?: 0L,
+                                blockedSystemFeatures = selectedSystemFeatures.toSet(),
                                 createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis()
                             )
                         )

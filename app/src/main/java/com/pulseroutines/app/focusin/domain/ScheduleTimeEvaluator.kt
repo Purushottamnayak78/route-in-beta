@@ -24,6 +24,8 @@ data class ActiveWindow(
 
 object ScheduleTimeEvaluator {
 
+    const val FIVE_MIN_BYPASS_MILLIS: Long = 5L * 60L * 1000L
+
     private val time12Formatter: DateTimeFormatter =
         DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
@@ -32,7 +34,10 @@ object ScheduleTimeEvaluator {
         nowMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): ActiveWindow? {
-        if (!rule.isEnabled || rule.daysOfWeek.isEmpty() || rule.blockedPackages.isEmpty()) {
+        if (!rule.isEnabled || rule.daysOfWeek.isEmpty()) {
+            return null
+        }
+        if (rule.blockedPackages.isEmpty() && rule.blockedSystemFeatures.isEmpty()) {
             return null
         }
 
@@ -85,6 +90,12 @@ object ScheduleTimeEvaluator {
     fun isActive(rule: BlockRule, nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
         getActiveWindow(rule, nowMillis, zoneId) != null
 
+    /**
+     * Any running schedule is locked from Edit / Delete / Disable regardless of strictMode.
+     */
+    fun isScheduleRunning(rule: BlockRule, nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
+        getActiveWindow(rule, nowMillis, zoneId) != null
+
     fun getStrictLockWindow(rule: BlockRule, nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): ActiveWindow? {
         if (!rule.strictMode) return null
         return getActiveWindow(rule, nowMillis, zoneId)
@@ -96,6 +107,12 @@ object ScheduleTimeEvaluator {
     fun hasAnyActiveStrictLock(rules: List<BlockRule>, nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
         rules.any { isStrictlyLocked(it, nowMillis, zoneId) }
 
+    fun hasAnyRunningRule(rules: List<BlockRule>, nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
+        rules.any { isScheduleRunning(it, nowMillis, zoneId) }
+
+    /**
+     * Returns active blocking windows for a package, EXCLUDING rules currently in their one-time 5-min bypass.
+     */
     fun getActiveWindowsForPackage(
         rules: List<BlockRule>,
         packageName: String,
@@ -103,14 +120,52 @@ object ScheduleTimeEvaluator {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): List<ActiveWindow> = rules
         .filter { packageName in it.blockedPackages }
-        .mapNotNull { getActiveWindow(it, nowMillis, zoneId) }
+        .mapNotNull { rule ->
+            val window = getActiveWindow(rule, nowMillis, zoneId) ?: return@mapNotNull null
+            if (rule.isBypassActiveForWindow(window.startMillis, nowMillis)) return@mapNotNull null
+            window
+        }
         .sortedByDescending { it.endMillis }
+
+    /**
+     * Returns the active bypass window if a rule is currently letting the user use its apps for 5 mins.
+     */
+    fun getActiveBypassUntil(rule: BlockRule, nowMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): Long? {
+        val window = getActiveWindow(rule, nowMillis, zoneId) ?: return null
+        return if (rule.isBypassActiveForWindow(window.startMillis, nowMillis)) rule.bypassUntilMillis else null
+    }
+
+    /**
+     * Collects all system feature block keys active right now (never waived during a 5-min app bypass).
+     */
+    fun getActiveBlockedSystemFeatures(
+        rules: List<BlockRule>,
+        nowMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Set<String> {
+        val out = LinkedHashSet<String>()
+        for (rule in rules) {
+            if (getActiveWindow(rule, nowMillis, zoneId) != null) {
+                out.addAll(rule.blockedSystemFeatures)
+                if (rule.strictMode) {
+                    out.addAll(SystemBlockFeature.defaultStrictSet)
+                }
+            }
+        }
+        return out
+    }
 
     fun getLatestActiveStrictUnlockMillis(
         rules: List<BlockRule>,
         nowMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): Long? = rules.mapNotNull { getStrictLockWindow(it, nowMillis, zoneId)?.endMillis }.maxOrNull()
+
+    fun getLatestActiveRunningUnlockMillis(
+        rules: List<BlockRule>,
+        nowMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long? = rules.mapNotNull { getActiveWindow(it, nowMillis, zoneId)?.endMillis }.maxOrNull()
 
     fun minuteToLocalTime(minuteOfDay: Int): LocalTime {
         val clamped = minuteOfDay.coerceIn(0, 1439)

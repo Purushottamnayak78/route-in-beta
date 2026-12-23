@@ -6,7 +6,10 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -19,94 +22,155 @@ data class ReleaseUpdateInfo(
     val changelog: String,
     val apkUrl: String,
     val apkSizeBytes: Long,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val publishedAt: String = "",
+    val isCurrent: Boolean = false,
+    val isOlder: Boolean = false
+)
+
+data class UpdateDownloadState(
+    val tag: String,
+    val progress: Float,
+    val downloadedBytes: Long,
+    val totalBytes: Long
 )
 
 /**
- * User-triggered-only GitHub Releases updater.
- * Makes ZERO background requests and collects ZERO telemetry.
+ * GitHub Releases updater supporting:
+ * - latest update checks
+ * - listing previous releases for rollback
+ * - streaming APK download with real byte progress & cancellation
  */
 object GitHubUpdater {
 
-    private const val RELEASES_API_URL =
+    private const val RELEASES_LATEST_URL =
         "https://api.github.com/repos/purushotthamnayak1-ui/PulseRoutines/releases/latest"
+    private const val RELEASES_LIST_URL =
+        "https://api.github.com/repos/purushotthamnayak1-ui/PulseRoutines/releases?per_page=20"
 
     suspend fun checkForUpdate(currentVersion: String): Result<ReleaseUpdateInfo> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val url = URL(RELEASES_API_URL)
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 10_000
-                    readTimeout = 10_000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "PulseRoutines/$currentVersion")
-                }
-                try {
-                    val code = conn.responseCode
-                    if (code !in 200..299) {
-                        error("GitHub returned HTTP $code")
+                val body = httpGetJson(RELEASES_LATEST_URL, currentVersion)
+                parseRelease(JSONObject(body), currentVersion)
+            }
+        }
+
+    suspend fun fetchAllReleases(currentVersion: String): Result<List<ReleaseUpdateInfo>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val body = httpGetJson(RELEASES_LIST_URL, currentVersion)
+                val arr = JSONArray(body)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        if (obj.optBoolean("draft", false)) continue
+                        val parsed = parseRelease(obj, currentVersion)
+                        if (parsed.apkUrl.isNotBlank()) add(parsed)
                     }
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = JSONObject(body)
-                    val tag = json.optString("tag_name", currentVersion)
-                    val title = json.optString("name", tag)
-                    val changelog = json.optString("body", "No release notes provided.")
-                    val assets = json.optJSONArray("assets")
-                    var apkUrl = ""
-                    var apkSize = 0L
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val asset = assets.optJSONObject(i) ?: continue
-                            val name = asset.optString("name", "")
-                            if (name.endsWith(".apk", ignoreCase = true)) {
-                                apkUrl = asset.optString("browser_download_url", "")
-                                apkSize = asset.optLong("size", 0L)
-                                break
-                            }
-                        }
-                    }
-                    ReleaseUpdateInfo(
-                        latestTag = tag,
-                        title = title,
-                        changelog = changelog,
-                        apkUrl = apkUrl,
-                        apkSizeBytes = apkSize,
-                        isUpdateAvailable = VersionComparator.isNewer(currentVersion, tag) && apkUrl.isNotBlank()
-                    )
-                } finally {
-                    conn.disconnect()
                 }
             }
         }
 
+    private fun httpGetJson(urlString: String, currentVersion: String): String {
+        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 12_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Route-in/$currentVersion")
+        }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) error("GitHub returned HTTP $code")
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseRelease(json: JSONObject, currentVersion: String): ReleaseUpdateInfo {
+        val tag = json.optString("tag_name", currentVersion)
+        val title = json.optString("name", tag)
+        val changelog = json.optString("body", "No release notes provided.")
+        val publishedAt = json.optString("published_at", "").take(10)
+        val assets = json.optJSONArray("assets")
+        var apkUrl = ""
+        var apkSize = 0L
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    apkUrl = asset.optString("browser_download_url", "")
+                    apkSize = asset.optLong("size", 0L)
+                    break
+                }
+            }
+        }
+        val cleanCur = currentVersion.removePrefix("v").removePrefix("V").trim()
+        val cleanTag = tag.removePrefix("v").removePrefix("V").trim()
+        val isNewer = VersionComparator.isNewer(currentVersion, tag) && apkUrl.isNotBlank()
+        val isCurrent = cleanCur.equals(cleanTag, ignoreCase = true)
+        val isOlder = !isCurrent && !isNewer
+        return ReleaseUpdateInfo(
+            latestTag = tag,
+            title = title,
+            changelog = changelog,
+            apkUrl = apkUrl,
+            apkSizeBytes = apkSize,
+            isUpdateAvailable = isNewer,
+            publishedAt = publishedAt,
+            isCurrent = isCurrent,
+            isOlder = isOlder
+        )
+    }
+
     suspend fun downloadAndLaunchInstaller(
         context: Context,
-        apkUrl: String,
-        onProgress: (Float) -> Unit
+        info: ReleaseUpdateInfo,
+        onState: (UpdateDownloadState) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(updatesDir, "PulseRoutines-update.apk")
+            val safeName = info.latestTag.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val apkFile = File(updatesDir, "RouteIn-$safeName.apk")
             if (apkFile.exists()) apkFile.delete()
 
-            val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15_000
                 readTimeout = 30_000
+                setRequestProperty("User-Agent", "Route-in-Updater")
             }
             try {
-                val total = conn.contentLengthLong.coerceAtLeast(1L)
+                val code = conn.responseCode
+                if (code !in 200..299) error("Download returned HTTP $code")
+                val total = (conn.contentLengthLong.takeIf { it > 0L } ?: info.apkSizeBytes).coerceAtLeast(1L)
                 var downloaded = 0L
+                var lastEmit = 0L
+                onState(UpdateDownloadState(info.latestTag, 0f, 0L, total))
                 conn.inputStream.use { input ->
                     FileOutputStream(apkFile).use { output ->
                         val buffer = ByteArray(16 * 1024)
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
                             output.write(buffer, 0, read)
                             downloaded += read
-                            onProgress((downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit >= 75L || downloaded >= total) {
+                                lastEmit = now
+                                onState(
+                                    UpdateDownloadState(
+                                        tag = info.latestTag,
+                                        progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                                        downloadedBytes = downloaded,
+                                        totalBytes = total
+                                    )
+                                )
+                            }
                         }
                     }
                 }

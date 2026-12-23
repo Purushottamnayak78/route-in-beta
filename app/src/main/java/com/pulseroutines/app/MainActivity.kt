@@ -71,6 +71,7 @@ import com.pulseroutines.app.ui.components.RoutineEditorSheet
 import com.pulseroutines.app.focusin.domain.BlockRule
 import com.pulseroutines.app.focusin.protection.FocusPermissionHelper
 import com.pulseroutines.app.ui.screens.DashboardScreen
+import com.pulseroutines.app.ui.screens.DiscoveryScreen
 import com.pulseroutines.app.ui.screens.FocusInScreen
 import com.pulseroutines.app.ui.screens.FocusRuleEditorSheet
 import com.pulseroutines.app.ui.screens.HistoryScreen
@@ -79,6 +80,7 @@ import com.pulseroutines.app.ui.screens.OnboardingScreen
 import com.pulseroutines.app.ui.screens.RoutinesScreen
 import com.pulseroutines.app.ui.screens.SettingsScreen
 import com.pulseroutines.app.ui.screens.ThemeColorsScreen
+import com.pulseroutines.app.ui.screens.UpdatesScreen
 import com.pulseroutines.app.ui.state.MainViewModel
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
 import kotlinx.coroutines.delay
@@ -161,7 +163,7 @@ private fun applyPreferredRefreshRate(activity: Activity, speed: ScreenSpeedMode
     }
 }
 
-private enum class OverlayRoute { NONE, SETTINGS, THEME_COLORS, HISTORY, LOST_MODE }
+private enum class OverlayRoute { NONE, SETTINGS, THEME_COLORS, HISTORY, UPDATES, DISCOVERY, LOST_MODE }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -192,8 +194,13 @@ private fun RouteInRoot(
     val pendingAvatar by viewModel.pendingAvatarBitmap.collectAsStateWithLifecycle()
     val isAdmin by viewModel.isDeviceAdminActive.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val allReleases by viewModel.allReleases.collectAsStateWithLifecycle()
+    val loadingReleases by viewModel.loadingReleases.collectAsStateWithLifecycle()
     val checkingUpdate by viewModel.checkingUpdate.collectAsStateWithLifecycle()
+    val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
+    val discoveryCatalog by viewModel.discoveryCatalog.collectAsStateWithLifecycle()
+    val loadingDiscovery by viewModel.loadingDiscovery.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
 
     // Unified 3-tab HorizontalPager: Home | Routines | Focus-in
@@ -213,21 +220,22 @@ private fun RouteInRoot(
     LaunchedEffect(Unit) {
         while (true) {
             liveNowMs = System.currentTimeMillis()
-            delay(5000L)
+            delay(1000L)
         }
     }
 
     LaunchedEffect(openSettingsTrigger) {
         if (openSettingsTrigger) {
-            overlay = OverlayRoute.SETTINGS
+            overlay = OverlayRoute.UPDATES
             viewModel.checkForUpdates()
+            viewModel.refreshAllReleases()
             onConsumeSettingsTrigger()
         }
     }
 
     BackHandler(enabled = overlay != OverlayRoute.NONE) {
         overlay = when (overlay) {
-            OverlayRoute.THEME_COLORS, OverlayRoute.HISTORY -> OverlayRoute.SETTINGS
+            OverlayRoute.THEME_COLORS, OverlayRoute.HISTORY, OverlayRoute.UPDATES -> OverlayRoute.SETTINGS
             else -> OverlayRoute.NONE
         }
     }
@@ -383,6 +391,7 @@ private fun RouteInRoot(
                                             onOpenSettings = { overlay = OverlayRoute.SETTINGS },
                                             onOpenRoutines = { scope.launch { pagerState.animateScrollToPage(1) } },
                                             onOpenFocusIn = { scope.launch { pagerState.animateScrollToPage(2) } },
+                                            onOpenDiscovery = { overlay = OverlayRoute.DISCOVERY },
                                             onOpenHistory = { overlay = OverlayRoute.HISTORY },
                                             onOpenLostMode = { overlay = OverlayRoute.LOST_MODE },
                                             onStopAll = viewModel::stopAllAudioAndSiren,
@@ -433,10 +442,12 @@ private fun RouteInRoot(
                                                 showFocusEditor = true
                                             },
                                             onDeleteRule = viewModel::deleteFocusRule,
+                                            onUseFiveMinBypass = viewModel::useFiveMinBypass,
                                             onCreateRule = {
                                                 editingFocusRule = null
                                                 showFocusEditor = true
                                             },
+                                            onOpenDiscovery = { overlay = OverlayRoute.DISCOVERY },
                                             onOpenAccessibility = { runCatching { context.startActivity(FocusPermissionHelper.accessibilitySettingsIntent()) } },
                                             onOpenDeviceAdmin = launchDeviceAdmin,
                                             onOpenUsageAccess = { runCatching { context.startActivity(FocusPermissionHelper.usageAccessIntent()) } },
@@ -493,6 +504,8 @@ private fun RouteInRoot(
                         onBack = { overlay = OverlayRoute.NONE },
                         onOpenThemeColors = { overlay = OverlayRoute.THEME_COLORS },
                         onOpenHistory = { overlay = OverlayRoute.HISTORY },
+                        onOpenUpdates = { overlay = OverlayRoute.UPDATES },
+                        pendingRuntimePermissionsCount = permStatusMap.values.count { !it },
                         onApplyWholeLook = viewModel::applyWholeLook,
                         onSelectFontScale = viewModel::setFontScale,
                         onToggleHaptics = viewModel::setHapticsEnabled,
@@ -543,6 +556,32 @@ private fun RouteInRoot(
                         onUndoChange = viewModel::undoChange,
                         onClearChanges = viewModel::clearChangeHistory,
                         onClearExecutions = viewModel::clearLogs
+                    )
+
+                    OverlayRoute.UPDATES -> UpdatesScreen(
+                        settings = settings,
+                        latestUpdate = updateState,
+                        releases = allReleases,
+                        isChecking = checkingUpdate,
+                        isLoadingReleases = loadingReleases,
+                        downloadState = downloadState,
+                        onBack = { overlay = OverlayRoute.SETTINGS },
+                        onCheckUpdates = viewModel::checkForUpdates,
+                        onRefreshReleases = viewModel::refreshAllReleases,
+                        onToggleAutoUpdate = viewModel::setAutoCheckUpdatesEnabled,
+                        onInstallRelease = viewModel::installUpdate,
+                        onCancelDownload = viewModel::cancelUpdateDownload
+                    )
+
+                    OverlayRoute.DISCOVERY -> DiscoveryScreen(
+                        catalog = discoveryCatalog,
+                        isLoading = loadingDiscovery,
+                        existingRoutineNames = allItems.map { it.name.lowercase() }.toSet(),
+                        existingFocusNames = focusRules.map { it.name.lowercase() }.toSet(),
+                        onBack = { overlay = OverlayRoute.NONE },
+                        onRefresh = viewModel::refreshDiscovery,
+                        onEnableRoutine = viewModel::enableDiscoveryRoutine,
+                        onEnableFocusSchedule = viewModel::enableDiscoveryFocusSchedule
                     )
                 }
             }
@@ -595,7 +634,7 @@ private fun RouteInRoot(
         )
     }
 
-    updateState?.takeIf { it.isUpdateAvailable }?.let { info ->
+    updateState?.takeIf { it.isUpdateAvailable && overlay != OverlayRoute.UPDATES }?.let { info ->
         AlertDialog(
             onDismissRequest = viewModel::dismissUpdateDialog,
             containerColor = MaterialTheme.colorScheme.surface,
@@ -613,7 +652,10 @@ private fun RouteInRoot(
                 }
             },
             confirmButton = {
-                Button(onClick = { viewModel.installUpdate(info) }) {
+                Button(onClick = {
+                    overlay = OverlayRoute.UPDATES
+                    viewModel.installUpdate(info)
+                }) {
                     Text("Download & Install")
                 }
             },

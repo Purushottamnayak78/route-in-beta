@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 1,
+  "updatedAt": "2026-12-23T14:00:00Z",
+  "routines": [
+    {
+      "id": "car-welcome-audio",
+      "name": "Car Welcome Alert (Standalone)",
+      "description": "Waits 2 seconds after Android Auto connects and speaks a welcome alert without interrupting your music player.",
+      "category": "Driving",
+      "isMode": false,
+      "iconKey": "car",
+      "matchMode": "ALL",
+      "conditions": [
+        { "type": "ANDROID_AUTO_CONNECTED", "valueText": "", "intValue": 0, "boolValue": true, "joiner": "AND" }
+      ],
+      "actions": [
+        { "type": "DELAY", "durationSeconds": 2, "intValue": 0, "textValue": "", "boolValue": true },
+        { "type": "SPEAK_TEXT", "durationSeconds": 0, "intValue": 100, "textValue": "Drive safe. Route-in car mode is ready.", "boolValue": true }
+      ]
+    },
+    {
+      "id": "shake-flashlight",
+      "name": "Shake for Flashlight",
+      "description": "Quickly shake your phone to toggle the camera torch on or off from anywhere.",
+      "category": "Quick Gestures",
+      "isMode": false,
+      "iconKey": "sensor",
+      "matchMode": "ALL",
+      "conditions": [
+        { "type": "SHAKE_PHONE", "valueText": "", "intValue": 18, "boolValue": true, "joiner": "AND" }
+      ],
+      "actions": [
+        { "type": "TOGGLE_FLASHLIGHT", "durationSeconds": 0, "intValue": 2, "textValue": "", "boolValue": true },
+        { "type": "VIBRATE", "durationSeconds": 1, "intValue": 100, "textValue": "", "boolValue": true }
+      ]
+    },
+    {
+      "id": "flip-silent",
+      "name": "Flip Phone to Silent",
+      "description": "Place your phone face down on a table to switch to Vibrate mode with a subtle haptic pulse.",
+      "category": "Meetings",
+      "isMode": false,
+      "iconKey": "sensor",
+      "matchMode": "ALL",
+      "conditions": [
+        { "type": "FLIP_FACE_DOWN", "valueText": "", "intValue": 0, "boolValue": true, "joiner": "AND" }
+      ],
+      "actions": [
+        { "type": "SET_RINGER_MODE", "durationSeconds": 0, "intValue": 1, "textValue": "", "boolValue": true },
+        { "type": "VIBRATE", "durationSeconds": 1, "intValue": 100, "textValue": "", "boolValue": true }
+      ]
+    },
+    {
+      "id": "low-battery-saver",
+      "name": "Low Battery Rescue",
+      "description": "When battery drops below 20%, lower screen brightness and notify you to enable Power Saving.",
+      "category": "Battery",
+      "isMode": false,
+      "iconKey": "battery",
+      "matchMode": "ALL",
+      "conditions": [
+        { "type": "BATTERY_BELOW", "valueText": "", "intValue": 20, "boolValue": true, "joiner": "AND" }
+      ],
+      "actions": [
+        { "type": "SET_BRIGHTNESS", "durationSeconds": 0, "intValue": 25, "textValue": "", "boolValue": true },
+        { "type": "TOGGLE_BATTERY_SAVER", "durationSeconds": 0, "intValue": 1, "textValue": "", "boolValue": true },
+        { "type": "SHOW_NOTIFICATION", "durationSeconds": 0, "intValue": 0, "textValue": "Battery below 20% — Low Battery Rescue activated.", "boolValue": true }
+      ]
+    }
+  ],
+  "focusSchedules": [
+    {
+      "id": "night-social-detox",
+      "name": "Night Social Detox",
+      "description": "Blocks Instagram, TikTok, and YouTube from 7:00 PM to 7:00 AM daily with strict anti-uninstall & Settings guards.",
+      "category": "Sleep",
+      "blockedPackages": [
+        "com.instagram.android",
+        "com.zhiliaoapp.musically",
+        "com.google.android.youtube"
+      ],
+      "startMinuteOfDay": 1140,
+      "endMinuteOfDay": 420,
+      "daysOfWeek": [1, 2, 3, 4, 5, 6, 7],
+      "strictMode": true,
+      "allowFiveMinBypass": true,
+      "blockedSystemFeatures": [
+        "PACKAGE_INSTALLER",
+        "DEVICE_ADMIN_SETTINGS",
+        "ACCESSIBILITY_SETTINGS",
+        "USAGE_ACCESS_SETTINGS",
+        "APP_INFO_SETTINGS",
+        "DATE_TIME_SETTINGS"
+      ]
+    },
+    {
+      "id": "deep-work-weekdays",
+      "name": "Deep Work Focus",
+      "description": "Weekday 9:00 AM – 5:00 PM lock for social media and Play Store installs with no editing during work hours.",
+      "category": "Productivity",
+      "blockedPackages": [
+        "com.instagram.android",
+        "com.twitter.android",
+        "com.reddit.frontpage"
+      ],
+      "startMinuteOfDay": 540,
+      "endMinuteOfDay": 1020,
+      "daysOfWeek": [1, 2, 3, 4, 5],
+      "strictMode": true,
+      "allowFiveMinBypass": false,
+      "blockedSystemFeatures": [
+        "PACKAGE_INSTALLER",
+        "DEVICE_ADMIN_SETTINGS",
+        "ACCESSIBILITY_SETTINGS",
+        "PLAY_STORE",
+        "DATE_TIME_SETTINGS"
+      ]
+    }
+  ]
+}

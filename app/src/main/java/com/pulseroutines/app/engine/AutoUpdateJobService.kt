@@ -21,8 +21,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Schedules a lightweight automatic GitHub update check every 3 days via JobScheduler.
- * Posts a notification ONLY when a newer Route-in release is available.
+ * Schedules a lightweight automatic GitHub update check every 1 day via JobScheduler.
+ * Enabled by default. Posts a notification ONLY when a newer Route-in release is available.
  */
 class AutoUpdateJobService : JobService() {
 
@@ -61,7 +61,7 @@ class AutoUpdateJobService : JobService() {
         val notification = NotificationCompat.Builder(this, PulseRoutinesApp.ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pulse_notification)
             .setContentTitle("Route-in update available: $tag")
-            .setContentText("Tap to open Settings & install $title directly inside the app.")
+            .setContentText("Tap to open Updates & install $title directly inside the app.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
@@ -75,13 +75,16 @@ class AutoUpdateJobService : JobService() {
     }
 
     companion object {
-        private const val JOB_ID = 4403
+        private const val OLD_JOB_ID = 4403
+        private const val JOB_ID = 4404
         private const val UPDATE_NOTIF_ID = 9303
-        private const val THREE_DAYS_MS = 3L * 24L * 60L * 60L * 1000L
+        const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
         fun syncSchedule(context: Context, enabled: Boolean) {
             val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
                 ?: return
+            // Cancel legacy 3-day job if present
+            scheduler.cancel(OLD_JOB_ID)
             if (!enabled) {
                 scheduler.cancel(JOB_ID)
                 return
@@ -91,7 +94,7 @@ class AutoUpdateJobService : JobService() {
 
             val component = ComponentName(context, AutoUpdateJobService::class.java)
             val info = JobInfo.Builder(JOB_ID, component)
-                .setPeriodic(THREE_DAYS_MS)
+                .setPeriodic(ONE_DAY_MS)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .build()

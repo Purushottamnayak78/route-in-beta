@@ -10,7 +10,7 @@ import kotlinx.coroutines.runBlocking
 /**
  * Minimal Device Admin receiver supporting:
  * 1) <force-lock /> for Lost Mode routines
- * 2) Anti-uninstall protection during active strict Focus-in schedules.
+ * 2) Anti-uninstall protection during any running Focus-in schedule.
  * Requests zero wipe or password-reset policies.
  */
 class RoutineDeviceAdminReceiver : DeviceAdminReceiver() {
@@ -21,12 +21,12 @@ class RoutineDeviceAdminReceiver : DeviceAdminReceiver() {
             runBlocking {
                 val rules = app.focusRepository.getAllRulesOnce()
                 val now = app.focusRepository.effectiveNowMillis()
-                ScheduleTimeEvaluator.hasAnyActiveStrictLock(rules, now)
+                ScheduleTimeEvaluator.hasAnyRunningRule(rules, now)
             }
         }.getOrDefault(false)
 
         return if (hasLock) {
-            "A strict Focus-in schedule is currently active! Disabling Device Admin or uninstalling Route-in is locked until your focus window finishes."
+            "A Focus-in schedule is currently running! Disabling Device Admin or uninstalling Route-in is locked until your schedule finishes."
         } else {
             "Disabling Device Admin will turn off Lost Mode screen locking and Focus-in anti-uninstall protection."
         }

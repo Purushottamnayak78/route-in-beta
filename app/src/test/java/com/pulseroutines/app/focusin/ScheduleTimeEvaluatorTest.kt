@@ -2,6 +2,7 @@ package com.pulseroutines.app.focusin
 
 import com.pulseroutines.app.focusin.domain.BlockRule
 import com.pulseroutines.app.focusin.domain.ScheduleTimeEvaluator
+import com.pulseroutines.app.focusin.domain.SystemBlockFeature
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,7 +22,11 @@ class ScheduleTimeEvaluatorTest {
     private fun instagramNightRule(
         days: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
         enabled: Boolean = true,
-        strict: Boolean = true
+        strict: Boolean = true,
+        allowBypass: Boolean = false,
+        bypassUsedStart: Long = 0L,
+        bypassUntil: Long = 0L,
+        systemFeatures: Set<String> = emptySet()
     ) = BlockRule(
         id = 1L,
         name = "Night Detox",
@@ -30,7 +35,11 @@ class ScheduleTimeEvaluatorTest {
         endMinuteOfDay = 7 * 60,
         daysOfWeek = days,
         isEnabled = enabled,
-        strictMode = strict
+        strictMode = strict,
+        allowFiveMinBypass = allowBypass,
+        bypassUsedForWindowStart = bypassUsedStart,
+        bypassUntilMillis = bypassUntil,
+        blockedSystemFeatures = systemFeatures
     )
 
     @Test
@@ -50,7 +59,6 @@ class ScheduleTimeEvaluatorTest {
     @Test
     fun overnightRule_setsExactStartAndEndWindowBoundaries() {
         val rule = instagramNightRule()
-        // Wednesday 02:15 AM should resolve to Tue 19:00 -> Wed 07:00
         val window = ScheduleTimeEvaluator.getActiveWindow(rule, ms(2026, 12, 23, 2, 15), utc)
         assertNotNull(window)
         assertEquals(ms(2026, 12, 22, 19, 0), window!!.startMillis)
@@ -60,7 +68,6 @@ class ScheduleTimeEvaluatorTest {
     @Test
     fun overnightWeekdayRule_blocksSaturdayEarlyMorning_butNotMondayEarlyMorning() {
         val rule = instagramNightRule(days = setOf(1, 2, 3, 4, 5))
-        // 2026-12-25 is Friday, 2026-12-26 is Saturday, 2026-12-28 is Monday
         assertTrue(ScheduleTimeEvaluator.isActive(rule, ms(2026, 12, 26, 2, 0), utc))
         assertFalse(ScheduleTimeEvaluator.isActive(rule, ms(2026, 12, 26, 19, 0), utc))
         assertFalse(ScheduleTimeEvaluator.isActive(rule, ms(2026, 12, 28, 2, 0), utc))
@@ -86,7 +93,7 @@ class ScheduleTimeEvaluatorTest {
     }
 
     @Test
-    fun strictLock_onlyAppliesWhenStrictModeAndActive() {
+    fun strictLock_andRunningLock_behaveCorrectly() {
         val strictRule = instagramNightRule(strict = true)
         val flexibleRule = instagramNightRule(strict = false)
         val disabledRule = instagramNightRule(enabled = false, strict = true)
@@ -94,13 +101,42 @@ class ScheduleTimeEvaluatorTest {
         val lockedTime = ms(2026, 12, 22, 21, 0)
         assertTrue(ScheduleTimeEvaluator.isStrictlyLocked(strictRule, lockedTime, utc))
         assertFalse(ScheduleTimeEvaluator.isStrictlyLocked(flexibleRule, lockedTime, utc))
+        // Even non-strict running schedules lock Edit/Delete/Disable while active!
+        assertTrue(ScheduleTimeEvaluator.isScheduleRunning(flexibleRule, lockedTime, utc))
         assertFalse(ScheduleTimeEvaluator.isStrictlyLocked(disabledRule, lockedTime, utc))
         assertNull(ScheduleTimeEvaluator.getActiveWindow(disabledRule, lockedTime, utc))
     }
 
     @Test
+    fun fiveMinBypass_allowsOncePerWindow_andKeepsSystemGuardsLocked() {
+        val windowStart = ms(2026, 12, 22, 19, 0)
+        val nowDuringPass = ms(2026, 12, 22, 21, 2)
+        val passEnd = ms(2026, 12, 22, 21, 5)
+        val rule = instagramNightRule(
+            allowBypass = true,
+            bypassUsedStart = windowStart,
+            bypassUntil = passEnd,
+            systemFeatures = setOf(SystemBlockFeature.PLAY_STORE.key, SystemBlockFeature.PACKAGE_INSTALLER.key)
+        )
+
+        // App is temporarily allowed during active 5-min pass
+        assertTrue(ScheduleTimeEvaluator.getActiveWindowsForPackage(listOf(rule), "com.instagram.android", nowDuringPass, utc).isEmpty())
+        assertFalse(rule.canUseBypassForWindow(windowStart, nowDuringPass))
+        // System guards STAY active even during 5-min app bypass!
+        val activeSys = ScheduleTimeEvaluator.getActiveBlockedSystemFeatures(listOf(rule), nowDuringPass, utc)
+        assertTrue(SystemBlockFeature.PLAY_STORE.key in activeSys)
+        assertTrue(SystemBlockFeature.PACKAGE_INSTALLER.key in activeSys)
+        assertTrue(SystemBlockFeature.DEVICE_ADMIN_SETTINGS.key in activeSys)
+
+        // Once 5 mins expire, app immediately re-locks and cannot use bypass again
+        val afterPass = ms(2026, 12, 22, 21, 6)
+        assertEquals(1, ScheduleTimeEvaluator.getActiveWindowsForPackage(listOf(rule), "com.instagram.android", afterPass, utc).size)
+        assertFalse(rule.canUseBypassForWindow(windowStart, afterPass))
+    }
+
+    @Test
     fun latestActiveStrictUnlockMillis_returnsFurthestStrictEndTime() {
-        val ruleShort = instagramNightRule(strict = true) // 19:00 -> 07:00
+        val ruleShort = instagramNightRule(strict = true)
         val ruleLong = BlockRule(
             id = 3L,
             name = "Full Day Detox",

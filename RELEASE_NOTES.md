@@ -1,22 +1,26 @@
-## Route-in v5.0.0 — Unified Route-in + Focus-in App Blocker, Dual Dashboards & New Icon
+## Route-in v5.1.0 — Focus-in Lock & 5-Min Bypass, System Feature Blocks, Discovery Web Console, Daily Auto-Update + Rollback & Smart Permissions
 
-### Major Highlights
-- **FocusVault Integrated as `Focus-in` Tab**: All Digital Wellbeing time-based app blocking features are now built directly into Route-in under the sleek new 3rd pill tab: **`Home | Routines | Focus-in`** — matched 1:1 to Route-in's minimal stacked frosted-glass theme, dynamic accents, corners, and glow.
-- **2 Stacked Home Dashboards**:
-  - **Dashboard 1 — Route-in**: Automations hero, dotted progress bar, and 3-tile Bento grid (`Active`, `Triggers`, `Lost Mode`).
-  - **Dashboard 2 — Focus-in**: Live shield status badge, active strict-lock countdown, active locks, blocked attempts today, and screen time today (tap to jump straight to `Focus-in`).
-- **Context-Aware `+` FAB**: Tap `+` on `Home` or `Routines` to build an automation routine; tap `+` on `Focus-in` to create a time-based app block schedule.
-- **New Minimal Clock-Loop App Icon**: Updated launcher icon & in-app logo mark featuring the crisp black dotted circular ring, bold clockwise open arrow, and clock hands on a soft `#ECECEB` alabaster background.
-- **Full Focus-in Engine (100% Functional)**:
-  - **Time-based & overnight schedules** (e.g., `7:00 PM → 7:00 AM`, custom days of week, multi-app search picker).
-  - **Strict No-Bypass Mode**: Refuses disabling, editing, or deleting rules during an active strict window.
-  - **Anti-Uninstall & Settings Tamper Guard**: Unified Device Admin + Accessibility guard blocks uninstall prompts (Package Installer & Play Store) and protects Device Admin, Accessibility, Usage Access, Date & Time, and App Info (`Force stop` / `Clear data` / `Uninstall`) screens while a strict lock is active.
-  - **Monotonic Clock-Tamper Defense**: Anchors `elapsedRealtime` + boot count so rolling the system clock forward or backward cannot unlock a strict schedule.
-  - **UsageStats Fallback & Screen Time**: Live foreground countdown notification + UsageStats fallback blocker + total screen time today.
-  - **Safe Dual-Database Upgrade**: Focus-in runs in its own Room DB (`focus_in.db`) and DataStore (`focus_in_shield_prefs`), leaving your existing Route-in routines (`PulseDatabase` v3) completely untouched!
-- **Settings Permission Shortcuts**: Quick status & one-tap links for **Focus-in Accessibility Shield**, **Usage Access**, and **Overlay Shield** added under **Settings → Permissions & access**.
-- **Updated Repo Visuals & Docs**: Replaced all old v3 screenshots with fresh v5.0.0 UI previews and refreshed full documentation.
-
-### Honest Android OS Notes
-- **Anti-uninstall in Safe Mode**: Standard Android Device Admin + Accessibility guards block uninstall and tampering in normal mode. Preventing uninstall inside **Safe Mode** requires provisioning **Device Owner** via ADB (`setUninstallBlocked` + `DISALLOW_SAFE_BOOT`).
-- **Android 10+ silent toggles**: Android restricts silent background toggles for Wi-Fi (opens Wi-Fi panel on A10+), Mobile Data, and Location unless `WRITE_SECURE_SETTINGS` is granted via ADB.
+### What's New
+- **Running Focus-in Schedules Strictly Locked**: While any Focus-in schedule is running, **Edit, Delete, and Turn-Off controls are completely hidden and blocked** (enforced both in the UI and `FocusRepository`).
+- **One-Time 5-Minute Bypass Pass**: Per-schedule toggle (**Allow 5-min bypass (once)**). When enabled on a running schedule, you can tap **`Use 5-min bypass (once)`** from the rule card or block screen to unlock apps for 5 minutes **only once** per schedule window — apps automatically re-lock after 5 minutes while system/anti-uninstall guards stay active.
+- **Block System Features & Specific Settings**: Per-schedule checkboxes to block:
+  - App Installer & Uninstalls (`Package Installer`)
+  - Device Admin Settings
+  - Accessibility Settings
+  - Usage Access Settings
+  - App Info / Force Stop / Clear Data
+  - Date & Time Settings
+  - Developer Options
+  - Play Store
+  - All System Settings
+- **Discovery Hub + Web Console (1-Click Publish)**:
+  - New **Discovery** screen (reachable from Home & Focus-in) serving pre-configured routines and predefined Focus-in schedules with 1-tap **Enable** (live GitHub sync + offline bundled fallback).
+  - Standalone **Web Console** (`docs/console/index.html`) to create, edit, test in an interactive phone preview, validate, and publish updates directly to `discovery/catalog.json` in one click!
+- **Dedicated Updates Hub, Daily Auto-Update & Rollback**:
+  - **Auto-update check is ON by default** and now checks every **1 day** (upgraded from 3 days).
+  - New **Software update** screen with an **animated glowing download progress bar** (real byte progress, MB downloaded/total, Cancel button).
+  - **All Releases & Rollback**: Browse previous GitHub releases and download any older version to roll back (with backup reminder).
+- **Smart Auto-Hiding Permissions Section + Restricted Settings Guide**:
+  - **Permissions & access** automatically **disappears completely** once all required permissions are granted (refreshes live when returning from Android Settings).
+  - When pending, shows only missing permissions plus a step-by-step **Android 13–15 "Allow restricted settings"** guide and direct **`Open App Info`** button.
+- **Safe Non-Destructive Upgrade**: `FocusDatabase` migrated cleanly `v1 → v2` (`MIGRATION_1_2`) — zero data loss for existing routines or Focus-in schedules.

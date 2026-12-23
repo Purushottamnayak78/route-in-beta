@@ -14,6 +14,8 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.pulseroutines.app.focusin.domain.BlockRule
 import kotlinx.coroutines.flow.Flow
 
@@ -27,6 +29,10 @@ data class BlockRuleEntity(
     val daysOfWeek: Set<Int>,
     val isEnabled: Boolean,
     val strictMode: Boolean,
+    val allowFiveMinBypass: Boolean = false,
+    val bypassUsedForWindowStart: Long = 0L,
+    val bypassUntilMillis: Long = 0L,
+    val blockedSystemFeatures: Set<String> = emptySet(),
     val createdAtMillis: Long
 ) {
     fun toDomain(): BlockRule = BlockRule(
@@ -38,6 +44,10 @@ data class BlockRuleEntity(
         daysOfWeek = daysOfWeek,
         isEnabled = isEnabled,
         strictMode = strictMode,
+        allowFiveMinBypass = allowFiveMinBypass,
+        bypassUsedForWindowStart = bypassUsedForWindowStart,
+        bypassUntilMillis = bypassUntilMillis,
+        blockedSystemFeatures = blockedSystemFeatures,
         createdAtMillis = createdAtMillis
     )
 
@@ -51,6 +61,10 @@ data class BlockRuleEntity(
             daysOfWeek = rule.daysOfWeek,
             isEnabled = rule.isEnabled,
             strictMode = rule.strictMode,
+            allowFiveMinBypass = rule.allowFiveMinBypass,
+            bypassUsedForWindowStart = rule.bypassUsedForWindowStart,
+            bypassUntilMillis = rule.bypassUntilMillis,
+            blockedSystemFeatures = rule.blockedSystemFeatures,
             createdAtMillis = rule.createdAtMillis
         )
     }
@@ -98,6 +112,11 @@ interface BlockRuleDao {
     @Update
     suspend fun update(entity: BlockRuleEntity)
 
+    @Query(
+        "UPDATE focus_block_rules SET bypassUsedForWindowStart = :windowStart, bypassUntilMillis = :untilMillis WHERE id = :id"
+    )
+    suspend fun updateBypass(id: Long, windowStart: Long, untilMillis: Long)
+
     @Delete
     suspend fun delete(entity: BlockRuleEntity)
 }
@@ -116,7 +135,7 @@ interface BlockAttemptDao {
 
 @Database(
     entities = [BlockRuleEntity::class, BlockAttemptEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(FocusConverters::class)
@@ -128,13 +147,25 @@ abstract class FocusDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: FocusDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE focus_block_rules ADD COLUMN allowFiveMinBypass INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE focus_block_rules ADD COLUMN bypassUsedForWindowStart INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE focus_block_rules ADD COLUMN bypassUntilMillis INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE focus_block_rules ADD COLUMN blockedSystemFeatures TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): FocusDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     FocusDatabase::class.java,
                     "focus_in.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
     }
 }

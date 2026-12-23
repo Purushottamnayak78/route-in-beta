@@ -1,5 +1,6 @@
 package com.pulseroutines.app.focusin
 
+import com.pulseroutines.app.focusin.domain.SystemBlockFeature
 import com.pulseroutines.app.focusin.protection.TamperBlockReason
 import com.pulseroutines.app.focusin.protection.TamperMatcher
 import org.junit.Assert.assertEquals
@@ -33,7 +34,7 @@ class TamperMatcherTest {
     }
 
     @Test
-    fun allowsUninstallOfOtherApps_duringStrictLock() {
+    fun allowsUninstallOfOtherApps_duringStrictLockOnly() {
         val reason = TamperMatcher.evaluate(
             packageName = "com.google.android.packageinstaller",
             className = "UninstallerActivity",
@@ -42,6 +43,48 @@ class TamperMatcherTest {
             hasActiveStrictLock = true
         )
         assertNull(reason)
+    }
+
+    @Test
+    fun blocksAllPackageInstallerAndPlayStore_whenSelectedInSchedule() {
+        val blocked = setOf(
+            SystemBlockFeature.PACKAGE_INSTALLER.key,
+            SystemBlockFeature.PLAY_STORE.key,
+            SystemBlockFeature.DEVELOPER_OPTIONS.key
+        )
+        assertEquals(
+            TamperBlockReason.PACKAGE_INSTALLER_BLOCKED,
+            TamperMatcher.evaluate(
+                packageName = "com.google.android.packageinstaller",
+                className = "InstallInstalling",
+                visibleTexts = listOf("Some App", "Install"),
+                appLabel = "Route-in",
+                hasActiveStrictLock = false,
+                blockedSystemFeatures = blocked
+            )
+        )
+        assertEquals(
+            TamperBlockReason.PLAY_STORE_BLOCKED,
+            TamperMatcher.evaluate(
+                packageName = "com.android.vending",
+                className = "AssetBrowserActivity",
+                visibleTexts = listOf("Games", "Apps"),
+                appLabel = "Route-in",
+                hasActiveStrictLock = false,
+                blockedSystemFeatures = blocked
+            )
+        )
+        assertEquals(
+            TamperBlockReason.DEVELOPER_OPTIONS_BLOCKED,
+            TamperMatcher.evaluate(
+                packageName = "com.android.settings",
+                className = "DevelopmentSettingsDashboardActivity",
+                visibleTexts = listOf("Developer options", "USB debugging"),
+                appLabel = "Route-in",
+                hasActiveStrictLock = false,
+                blockedSystemFeatures = blocked
+            )
+        )
     }
 
     @Test

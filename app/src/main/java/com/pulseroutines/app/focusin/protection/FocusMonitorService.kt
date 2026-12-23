@@ -59,23 +59,37 @@ class FocusMonitorService : Service() {
                 val rules = app.focusRepository.getAllRulesOnce()
                 app.focusRepository.refreshTimeAnchor(rules)
 
-                val latestUnlock = ScheduleTimeEvaluator.getLatestActiveStrictUnlockMillis(rules, now)
+                val latestUnlock = ScheduleTimeEvaluator.getLatestActiveRunningUnlockMillis(rules, now)
                 if (latestUnlock == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     break
                 }
 
-                val remaining = ScheduleTimeEvaluator.formatShortDuration(latestUnlock - now)
-                val unlockLabel = ScheduleTimeEvaluator.formatEpochTime(latestUnlock)
+                val activeBypassUntil = rules.mapNotNull {
+                    ScheduleTimeEvaluator.getActiveBypassUntil(it, now)
+                }.maxOrNull()
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(
-                    NOTIFICATION_ID,
-                    buildNotification(
-                        title = "Focus-in Shield • $remaining left",
-                        text = "Unlocks at $unlockLabel • Edits & uninstall locked"
+                if (activeBypassUntil != null) {
+                    val left = ScheduleTimeEvaluator.formatCountdown(activeBypassUntil - now)
+                    nm.notify(
+                        NOTIFICATION_ID,
+                        buildNotification(
+                            title = "5-min pass active • $left left",
+                            text = "Apps re-lock automatically when the timer ends"
+                        )
                     )
-                )
+                } else {
+                    val remaining = ScheduleTimeEvaluator.formatShortDuration(latestUnlock - now)
+                    val unlockLabel = ScheduleTimeEvaluator.formatEpochTime(latestUnlock)
+                    nm.notify(
+                        NOTIFICATION_ID,
+                        buildNotification(
+                            title = "Focus-in Shield • $remaining left",
+                            text = "Unlocks at $unlockLabel • Edits & uninstall locked"
+                        )
+                    )
+                }
 
                 val fgPkg = app.focusUsageHelper.getCurrentForegroundPackageViaUsageStats()
                 if (fgPkg != null && fgPkg != packageName) {
@@ -90,7 +104,9 @@ class FocusMonitorService : Service() {
                                 windowStartMillis = activeWindow.startMillis,
                                 windowEndMillis = activeWindow.endMillis,
                                 isTamper = false,
-                                tamperMessage = null
+                                tamperMessage = null,
+                                ruleId = activeWindow.rule.id,
+                                canUseBypass = activeWindow.rule.canUseBypassForWindow(activeWindow.startMillis, now)
                             )
                         )
                     }

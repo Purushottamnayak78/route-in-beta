@@ -3,6 +3,7 @@ package com.pulseroutines.app
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -23,16 +24,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,12 +48,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pulseroutines.app.focusin.domain.RuleMutationResult
 import com.pulseroutines.app.focusin.domain.ScheduleTimeEvaluator
 import com.pulseroutines.app.ui.components.FrostedBackdrop
 import com.pulseroutines.app.ui.components.StackedGroupCard
 import com.pulseroutines.app.ui.theme.LocalGlassPalette
 import com.pulseroutines.app.ui.theme.PulseRoutinesTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class BlockedActivity : ComponentActivity() {
 
@@ -64,14 +73,19 @@ class BlockedActivity : ComponentActivity() {
         val endMs = intent.getLongExtra(EXTRA_END_MS, System.currentTimeMillis() + 3600_000L)
         val isTamper = intent.getBooleanExtra(EXTRA_IS_TAMPER, false)
         val tamperMessage = intent.getStringExtra(EXTRA_TAMPER_MSG)
+        val ruleId = intent.getLongExtra(EXTRA_RULE_ID, -1L)
+        val canUseBypass = intent.getBooleanExtra(EXTRA_CAN_BYPASS, false) && !isTamper && ruleId > 0L
 
         val app = application as PulseRoutinesApp
 
         setContent {
+            val scope = rememberCoroutineScope()
             val settings by app.vaultPreferences.appSettingsFlow.collectAsStateWithLifecycle(
                 initialValue = com.pulseroutines.app.domain.model.AppSettingsPrefs()
             )
             var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            var showBypassConfirm by remember { mutableStateOf(false) }
+
             LaunchedEffect(Unit) {
                 while (true) {
                     nowMs = System.currentTimeMillis()
@@ -130,7 +144,7 @@ class BlockedActivity : ComponentActivity() {
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = tamperMessage ?: "Blocked by \"$ruleName\". Stay focused — this schedule cannot be bypassed until it ends.",
+                            text = tamperMessage ?: "Blocked by \"$ruleName\". Stay focused — this schedule cannot be edited or deleted while running.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = colors.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -177,7 +191,58 @@ class BlockedActivity : ComponentActivity() {
                         ) {
                             Text("Back to Home", style = MaterialTheme.typography.titleMedium)
                         }
+
+                        if (canUseBypass) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = { showBypassConfirm = true },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text("Use 5-min bypass (once)")
+                            }
+                        }
                     }
+                }
+
+                if (showBypassConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showBypassConfirm = false },
+                        title = { Text("Use one-time 5-min bypass?") },
+                        text = {
+                            Text("You can unlock apps in \"$ruleName\" for 5 minutes ONLY ONCE during this schedule window. System & anti-uninstall guards remain locked.")
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                showBypassConfirm = false
+                                scope.launch {
+                                    when (val res = app.focusRepository.activateFiveMinBypass(ruleId)) {
+                                        is RuleMutationResult.Success -> {
+                                            Toast.makeText(
+                                                this@BlockedActivity,
+                                                "5-min bypass started for \"$ruleName\"",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            finish()
+                                        }
+                                        is RuleMutationResult.Invalid -> {
+                                            Toast.makeText(this@BlockedActivity, res.message, Toast.LENGTH_SHORT).show()
+                                        }
+                                        is RuleMutationResult.Locked -> Unit
+                                    }
+                                }
+                            }) {
+                                Text("Unlock for 5 mins")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showBypassConfirm = false }) { Text("Stay focused") }
+                        }
+                    )
                 }
             }
         }
@@ -200,6 +265,8 @@ class BlockedActivity : ComponentActivity() {
         private const val EXTRA_END_MS = "extra_end_ms"
         private const val EXTRA_IS_TAMPER = "extra_is_tamper"
         private const val EXTRA_TAMPER_MSG = "extra_tamper_msg"
+        private const val EXTRA_RULE_ID = "extra_rule_id"
+        private const val EXTRA_CAN_BYPASS = "extra_can_bypass"
 
         fun createIntent(
             context: Context,
@@ -208,7 +275,9 @@ class BlockedActivity : ComponentActivity() {
             windowStartMillis: Long,
             windowEndMillis: Long,
             isTamper: Boolean,
-            tamperMessage: String?
+            tamperMessage: String?,
+            ruleId: Long = -1L,
+            canUseBypass: Boolean = false
         ): Intent = Intent(context, BlockedActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(EXTRA_TITLE, displayTitle)
@@ -217,6 +286,8 @@ class BlockedActivity : ComponentActivity() {
             putExtra(EXTRA_END_MS, windowEndMillis)
             putExtra(EXTRA_IS_TAMPER, isTamper)
             putExtra(EXTRA_TAMPER_MSG, tamperMessage)
+            putExtra(EXTRA_RULE_ID, ruleId)
+            putExtra(EXTRA_CAN_BYPASS, canUseBypass)
         }
     }
 }

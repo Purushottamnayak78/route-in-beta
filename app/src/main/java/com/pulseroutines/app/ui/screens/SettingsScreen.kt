@@ -86,6 +86,14 @@ import com.pulseroutines.app.ui.components.StackedDivider
 import com.pulseroutines.app.ui.components.StackedGroupCard
 import com.pulseroutines.app.ui.components.StackedSettingsRow
 import com.pulseroutines.app.ui.components.bouncyClick
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pulseroutines.app.ui.theme.LocalGlassPalette
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -112,6 +120,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenThemeColors: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenUpdates: () -> Unit,
+    pendingRuntimePermissionsCount: Int = 0,
     onApplyWholeLook: (ThemeMode, LightPreset, LightRenderStyle, CardCornerStyle, Float, String) -> Unit,
     onSelectFontScale: (Float) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
@@ -134,18 +144,36 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     val glass = LocalGlassPalette.current
     val colors = MaterialTheme.colorScheme
-    val notifEnabled = DeviceControlHelper.isNotificationListenerEnabled(ctx)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var editingProfile by remember { mutableStateOf(false) }
     var expandLooks by remember { mutableStateOf(false) }
     var expandTextIcons by remember { mutableStateOf(false) }
     var expandBackup by remember { mutableStateOf(false) }
     var expandPermissions by remember { mutableStateOf(false) }
-    var expandUpdates by remember { mutableStateOf(false) }
     var expandSensorsVault by remember { mutableStateOf(false) }
     var expandPrivacy by remember { mutableStateOf(false) }
 
-    val focusStatus = remember(expandPermissions) { FocusPermissionHelper.getStatus(ctx) }
+    val notifEnabled = remember(resumeTick, expandPermissions) {
+        DeviceControlHelper.isNotificationListenerEnabled(ctx)
+    }
+    val focusStatus = remember(resumeTick, expandPermissions, isDeviceAdminActive) {
+        FocusPermissionHelper.getStatus(ctx)
+    }
+    val pendingCount = (if (pendingRuntimePermissionsCount > 0) 1 else 0) +
+        (if (!notifEnabled) 1 else 0) +
+        (if (!isDeviceAdminActive) 1 else 0) +
+        (if (!focusStatus.hasAccessibilityEnabled) 1 else 0) +
+        (if (!focusStatus.hasUsageAccess) 1 else 0) +
+        (if (!focusStatus.hasOverlayPermission) 1 else 0)
 
     var draftName by remember { mutableStateOf(userProfile.name) }
     var draftBio by remember { mutableStateOf(userProfile.bio) }
@@ -456,38 +484,9 @@ fun SettingsScreen(
                         icon = Icons.Rounded.CloudDownload,
                         iconBg = Color(0xFF0EA5E9),
                         title = "Software update",
-                        subtitle = "Route-in v${BuildConfig.VERSION_NAME} • Auto-check ${if (settings.autoCheckUpdatesEnabled) "every 3d" else "OFF"}",
-                        onClick = { expandUpdates = !expandUpdates }
+                        subtitle = "Route-in v${BuildConfig.VERSION_NAME} • Auto-update ${if (settings.autoCheckUpdatesEnabled) "every 1 day" else "OFF"} • Rollback",
+                        onClick = onOpenUpdates
                     )
-                    AnimatedVisibility(visible = expandUpdates) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val lastCheck = if (settings.lastUpdateCheckMillis > 0L) {
-                                "Last checked: ${SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(settings.lastUpdateCheckMillis))}"
-                            } else "Pulls latest APK directly from GitHub Releases"
-                            Text(lastCheck, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                            Button(
-                                onClick = onCheckUpdate,
-                                enabled = !isCheckingUpdate && downloadProgress == null,
-                                shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                if (isCheckingUpdate) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.onPrimary)
-                                } else Text("Check for updates")
-                            }
-                            if (downloadProgress != null) {
-                                LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(99.dp)))
-                                Text("Downloading ${(downloadProgress * 100).toInt()}%…", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                            }
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Auto-check every 3 days", style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
-                                Switch(checked = settings.autoCheckUpdatesEnabled, onCheckedChange = onToggleAutoUpdate)
-                            }
-                        }
-                    }
 
                     StackedDivider()
 
@@ -528,62 +527,118 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 StackedGroupCard {
-                    StackedSettingsRow(
-                        icon = Icons.Rounded.NotificationsActive,
-                        iconBg = if (notifEnabled) Color(0xFF16A34A) else Color(0xFFEA580C),
-                        title = "Permissions & access",
-                        subtitle = "Notif ${if (notifEnabled) "ON" else "OFF"} • Admin ${if (isDeviceAdminActive) "ON" else "OFF"} • Shield ${if (focusStatus.hasAccessibilityEnabled) "ON" else "OFF"}",
-                        onClick = { expandPermissions = !expandPermissions }
-                    )
-                    AnimatedVisibility(visible = expandPermissions) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(onClick = onRequestPermissions, shape = RoundedCornerShape(99.dp), modifier = Modifier.fillMaxWidth()) {
-                                Text("Grant SMS, GPS, Camera, Mic, BT & SIM")
-                            }
-                            OutlinedButton(
-                                onClick = { DeviceControlHelper.openNotificationListenerSettings(ctx) },
-                                shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.fillMaxWidth()
+                    // Only show Permissions & access when at least one permission is pending!
+                    if (pendingCount > 0) {
+                        StackedSettingsRow(
+                            icon = Icons.Rounded.NotificationsActive,
+                            iconBg = Color(0xFFEA580C),
+                            title = "Permissions & access",
+                            subtitle = "$pendingCount pending • Tap to enable & view guide",
+                            onClick = { expandPermissions = !expandPermissions }
+                        )
+                        AnimatedVisibility(visible = expandPermissions) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(if (notifEnabled) "Notification Access: ON (Manage)" else "Enable Notification Access")
-                            }
-                            OutlinedButton(
-                                onClick = onEnableDeviceAdmin,
-                                shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isDeviceAdminActive) "Force-Lock & Uninstall Guard: ON" else "Enable Force-Lock & Uninstall Guard")
-                            }
-                            OutlinedButton(
-                                onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.accessibilitySettingsIntent()) } },
-                                shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (focusStatus.hasAccessibilityEnabled) "Focus-in Accessibility Shield: ON" else "Enable Focus-in Accessibility Shield")
-                            }
-                            OutlinedButton(
-                                onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.usageAccessIntent()) } },
-                                shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (focusStatus.hasUsageAccess) "Focus-in Usage Access: ON" else "Enable Focus-in Usage Access")
-                            }
-                            OutlinedButton(
-                                onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.overlaySettingsIntent(ctx)) } },
-                                shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (focusStatus.hasOverlayPermission) "Focus-in Overlay Shield: ON" else "Enable Focus-in Overlay Shield")
+                                if (pendingRuntimePermissionsCount > 0) {
+                                    Button(onClick = onRequestPermissions, shape = RoundedCornerShape(99.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Text("Grant SMS, GPS, Camera, Mic, BT & SIM ($pendingRuntimePermissionsCount left)")
+                                    }
+                                }
+                                if (!notifEnabled) {
+                                    OutlinedButton(
+                                        onClick = { DeviceControlHelper.openNotificationListenerSettings(ctx) },
+                                        shape = RoundedCornerShape(99.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Enable Notification Access")
+                                    }
+                                }
+                                if (!isDeviceAdminActive) {
+                                    OutlinedButton(
+                                        onClick = onEnableDeviceAdmin,
+                                        shape = RoundedCornerShape(99.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Enable Force-Lock & Uninstall Guard")
+                                    }
+                                }
+                                if (!focusStatus.hasAccessibilityEnabled) {
+                                    OutlinedButton(
+                                        onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.accessibilitySettingsIntent()) } },
+                                        shape = RoundedCornerShape(99.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Enable Focus-in Accessibility Shield")
+                                    }
+                                }
+                                if (!focusStatus.hasUsageAccess) {
+                                    OutlinedButton(
+                                        onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.usageAccessIntent()) } },
+                                        shape = RoundedCornerShape(99.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Enable Focus-in Usage Access")
+                                    }
+                                }
+                                if (!focusStatus.hasOverlayPermission) {
+                                    OutlinedButton(
+                                        onClick = { runCatching { ctx.startActivity(FocusPermissionHelper.overlaySettingsIntent(ctx)) } },
+                                        shape = RoundedCornerShape(99.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Enable Focus-in Overlay Shield")
+                                    }
+                                }
+
+                                // Helpful Restricted Settings Guide for Android 13/14/15
+                                if (!focusStatus.hasAccessibilityEnabled || !notifEnabled) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(glass.coralBg.copy(alpha = 0.10f))
+                                            .border(1.dp, glass.coralBg.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Seeing \"Restricted setting\"? (Android 13–15)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = glass.coralBg
+                                        )
+                                        Text(
+                                            text = "1. Tap \"Open App Info\" below.\n2. Tap the ⋮ menu in the top-right corner.\n3. Tap \"Allow restricted settings\" and verify.\n4. Return to Accessibility or Notification Access and turn Route-in ON.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        OutlinedButton(
+                                            onClick = {
+                                                runCatching {
+                                                    ctx.startActivity(
+                                                        Intent(
+                                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                            Uri.parse("package:${ctx.packageName}")
+                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    )
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(99.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Open App Info (Allow Restricted Settings)")
+                                        }
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    StackedDivider()
+                        StackedDivider()
+                    }
 
                     StackedSettingsRow(
                         icon = Icons.Rounded.PhoneAndroid,

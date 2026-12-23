@@ -49,7 +49,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             app.focusRepository.rulesFlow.collectLatest { rules ->
                 cachedRules = rules
                 app.focusRepository.refreshTimeAnchor(rules)
-                if (ScheduleTimeEvaluator.hasAnyActiveStrictLock(rules, effectiveNow())) {
+                if (ScheduleTimeEvaluator.hasAnyRunningRule(rules, effectiveNow())) {
                     FocusMonitorService.start(this@FocusGuardAccessibilityService)
                 }
             }
@@ -68,25 +68,30 @@ class FocusGuardAccessibilityService : AccessibilityService() {
         if (rules.isEmpty()) return
         val now = effectiveNow()
 
-        // 1. Direct app block enforcement
+        // 1. Direct app block enforcement (automatically respects one-time 5-min bypass)
         val activeWindow = ScheduleTimeEvaluator
             .getActiveWindowsForPackage(rules, pkgName, now)
             .firstOrNull()
 
         if (activeWindow != null) {
+            val canBypass = activeWindow.rule.canUseBypassForWindow(activeWindow.startMillis, now)
             triggerBlock(
                 blockedPackage = pkgName,
+                ruleId = activeWindow.rule.id,
                 ruleName = activeWindow.rule.name,
                 windowStartMillis = activeWindow.startMillis,
                 windowEndMillis = activeWindow.endMillis,
                 isTamper = false,
-                tamperReason = null
+                tamperReason = null,
+                canUseBypass = canBypass
             )
             return
         }
 
-        // 2. Anti-bypass & anti-uninstall guard while any strict lock rule is active
-        val latestStrictUnlock = ScheduleTimeEvaluator.getLatestActiveStrictUnlockMillis(rules, now) ?: return
+        // 2. System features, Settings, Admin & Anti-Uninstall guard (never bypassed by 5-min app pass)
+        val hasStrict = ScheduleTimeEvaluator.hasAnyActiveStrictLock(rules, now)
+        val blockedSystemFeatures = ScheduleTimeEvaluator.getActiveBlockedSystemFeatures(rules, now)
+        if (!hasStrict && blockedSystemFeatures.isEmpty()) return
         if (!isPotentiallySensitivePackage(pkgName)) return
 
         val className = event.className?.toString().orEmpty()
@@ -96,30 +101,36 @@ class FocusGuardAccessibilityService : AccessibilityService() {
             className = className,
             visibleTexts = visibleTexts,
             appLabel = getString(R.string.app_name),
-            hasActiveStrictLock = true
+            hasActiveStrictLock = hasStrict,
+            blockedSystemFeatures = blockedSystemFeatures
         ) ?: return
 
         val earliestStart = rules
-            .mapNotNull { ScheduleTimeEvaluator.getStrictLockWindow(it, now)?.startMillis }
+            .mapNotNull { ScheduleTimeEvaluator.getActiveWindow(it, now)?.startMillis }
             .minOrNull() ?: now
+        val latestUnlock = ScheduleTimeEvaluator.getLatestActiveRunningUnlockMillis(rules, now) ?: now
 
         triggerBlock(
             blockedPackage = pkgName,
+            ruleId = -1L,
             ruleName = reason.title,
             windowStartMillis = earliestStart,
-            windowEndMillis = latestStrictUnlock,
+            windowEndMillis = latestUnlock,
             isTamper = true,
-            tamperReason = reason
+            tamperReason = reason,
+            canUseBypass = false
         )
     }
 
     private fun triggerBlock(
         blockedPackage: String,
+        ruleId: Long,
         ruleName: String,
         windowStartMillis: Long,
         windowEndMillis: Long,
         isTamper: Boolean,
-        tamperReason: TamperBlockReason?
+        tamperReason: TamperBlockReason?,
+        canUseBypass: Boolean
     ) {
         val elapsed = SystemClock.elapsedRealtime()
         if (elapsed - lastLaunchElapsedMs < 650L) return
@@ -152,7 +163,9 @@ class FocusGuardAccessibilityService : AccessibilityService() {
                 windowStartMillis = windowStartMillis,
                 windowEndMillis = windowEndMillis,
                 isTamper = isTamper,
-                tamperMessage = tamperReason?.message
+                tamperMessage = tamperReason?.message,
+                ruleId = ruleId,
+                canUseBypass = canUseBypass
             )
         )
     }

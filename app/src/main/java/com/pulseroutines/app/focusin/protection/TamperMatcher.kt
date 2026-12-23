@@ -1,13 +1,23 @@
 package com.pulseroutines.app.focusin.protection
 
+import com.pulseroutines.app.focusin.domain.SystemBlockFeature
+
 enum class TamperBlockReason(val title: String, val message: String) {
     UNINSTALL_ATTEMPT(
         title = "Uninstall Protected",
-        message = "Route-in (Focus-in) cannot be uninstalled while a strict block schedule is active."
+        message = "Route-in (Focus-in) cannot be uninstalled while a block schedule is active."
+    ),
+    PACKAGE_INSTALLER_BLOCKED(
+        title = "App Installer Blocked",
+        message = "Installing or uninstalling apps is blocked by your active Focus-in schedule."
+    ),
+    PLAY_STORE_BLOCKED(
+        title = "Play Store Blocked",
+        message = "Play Store is blocked during your active Focus-in schedule."
     ),
     DEVICE_ADMIN_SETTINGS(
         title = "Admin Guard Locked",
-        message = "Device Admin protection cannot be turned off during an active Focus-in strict lock."
+        message = "Device Admin settings cannot be opened or disabled during an active Focus-in schedule."
     ),
     ACCESSIBILITY_SETTINGS(
         title = "Shield Service Locked",
@@ -19,11 +29,19 @@ enum class TamperBlockReason(val title: String, val message: String) {
     ),
     DATE_TIME_SETTINGS(
         title = "Clock Settings Locked",
-        message = "Changing date or time is blocked while a strict Focus-in window is active."
+        message = "Changing date or time is blocked while a Focus-in window is active."
     ),
     USAGE_ACCESS_SETTINGS(
         title = "Usage Access Locked",
-        message = "Usage access cannot be revoked while a strict block schedule is running."
+        message = "Usage access cannot be revoked while a block schedule is running."
+    ),
+    DEVELOPER_OPTIONS_BLOCKED(
+        title = "Developer Options Locked",
+        message = "Developer Options are blocked during your active Focus-in schedule."
+    ),
+    GENERAL_SETTINGS_BLOCKED(
+        title = "System Settings Locked",
+        message = "System Settings is blocked by your active Focus-in schedule."
     )
 }
 
@@ -54,9 +72,16 @@ object TamperMatcher {
         className: String,
         visibleTexts: Collection<String>,
         appLabel: String,
-        hasActiveStrictLock: Boolean
+        hasActiveStrictLock: Boolean,
+        blockedSystemFeatures: Set<String> = emptySet()
     ): TamperBlockReason? {
-        if (!hasActiveStrictLock) return null
+        if (!hasActiveStrictLock && blockedSystemFeatures.isEmpty()) return null
+
+        val features = if (hasActiveStrictLock) {
+            blockedSystemFeatures + SystemBlockFeature.defaultStrictSet
+        } else {
+            blockedSystemFeatures
+        }
 
         val lowerPkg = packageName.lowercase()
         val lowerClass = className.lowercase()
@@ -68,7 +93,8 @@ object TamperMatcher {
             joinedText.contains("com.pulseroutines.app") ||
             joinedText.contains("pulseroutines")
 
-        if (lowerPkg in packageInstallerPackages) {
+        // 1. Package Installer (either uninstall of Route-in OR full installer block when selected)
+        if (lowerPkg in packageInstallerPackages || lowerPkg.contains("packageinstaller")) {
             if (mentionsOurApp && (
                     joinedText.contains("uninstall") ||
                         joinedText.contains("delete") ||
@@ -77,37 +103,67 @@ object TamperMatcher {
             ) {
                 return TamperBlockReason.UNINSTALL_ATTEMPT
             }
+            if (SystemBlockFeature.PACKAGE_INSTALLER.key in blockedSystemFeatures) {
+                return TamperBlockReason.PACKAGE_INSTALLER_BLOCKED
+            }
             return null
         }
 
+        // 2. Play Store (always block uninstalling Route-in; optionally block entire Play Store)
         if (lowerPkg == PLAY_STORE_PACKAGE) {
             if (mentionsOurApp && joinedText.contains("uninstall")) {
                 return TamperBlockReason.UNINSTALL_ATTEMPT
             }
+            if (SystemBlockFeature.PLAY_STORE.key in blockedSystemFeatures) {
+                return TamperBlockReason.PLAY_STORE_BLOCKED
+            }
             return null
         }
 
+        // 3. Settings & OEM security panels
         if (lowerPkg in settingsPackages || lowerPkg.contains("settings")) {
-            if (lowerClass.contains("deviceadminadd") || lowerClass.contains("deviceadminsettings")) {
+            if (SystemBlockFeature.GENERAL_SETTINGS.key in blockedSystemFeatures) {
+                return TamperBlockReason.GENERAL_SETTINGS_BLOCKED
+            }
+            if (SystemBlockFeature.DEVICE_ADMIN_SETTINGS.key in features &&
+                (lowerClass.contains("deviceadminadd") ||
+                    lowerClass.contains("deviceadminsettings") ||
+                    lowerClass.contains("deviceadmin") ||
+                    (mentionsOurApp && (joinedText.contains("deactivate") || joinedText.contains("device admin"))) ||
+                    joinedText.contains("device admin apps"))
+            ) {
                 return TamperBlockReason.DEVICE_ADMIN_SETTINGS
             }
-            if (mentionsOurApp && (joinedText.contains("deactivate") || joinedText.contains("device admin"))) {
-                return TamperBlockReason.DEVICE_ADMIN_SETTINGS
-            }
-            if (lowerClass.contains("datetime") ||
-                lowerClass.contains("dateandtime") ||
-                lowerClass.contains("timezonesettings") ||
-                lowerClass.contains("zonepicker")
+            if (SystemBlockFeature.DATE_TIME_SETTINGS.key in features &&
+                (lowerClass.contains("datetime") ||
+                    lowerClass.contains("dateandtime") ||
+                    lowerClass.contains("timezonesettings") ||
+                    lowerClass.contains("zonepicker"))
             ) {
                 return TamperBlockReason.DATE_TIME_SETTINGS
             }
-            if ((lowerClass.contains("accessibility") || joinedText.contains("accessibility")) && mentionsOurApp) {
+            if (SystemBlockFeature.DEVELOPER_OPTIONS.key in blockedSystemFeatures &&
+                (lowerClass.contains("developmentsettings") ||
+                    lowerClass.contains("development") ||
+                    joinedText.contains("developer options") ||
+                    joinedText.contains("usb debugging"))
+            ) {
+                return TamperBlockReason.DEVELOPER_OPTIONS_BLOCKED
+            }
+            if (SystemBlockFeature.ACCESSIBILITY_SETTINGS.key in features &&
+                (lowerClass.contains("accessibility") || joinedText.contains("accessibility")) &&
+                (mentionsOurApp || SystemBlockFeature.ACCESSIBILITY_SETTINGS.key in blockedSystemFeatures)
+            ) {
                 return TamperBlockReason.ACCESSIBILITY_SETTINGS
             }
-            if ((lowerClass.contains("usageaccess") || joinedText.contains("usage access")) && mentionsOurApp) {
+            if (SystemBlockFeature.USAGE_ACCESS_SETTINGS.key in features &&
+                (lowerClass.contains("usageaccess") || joinedText.contains("usage access")) &&
+                (mentionsOurApp || SystemBlockFeature.USAGE_ACCESS_SETTINGS.key in blockedSystemFeatures)
+            ) {
                 return TamperBlockReason.USAGE_ACCESS_SETTINGS
             }
-            if (mentionsOurApp && (
+            if (SystemBlockFeature.APP_INFO_SETTINGS.key in features &&
+                mentionsOurApp && (
                     lowerClass.contains("installedappdetails") ||
                         lowerClass.contains("appinfo") ||
                         joinedText.contains("force stop") ||

@@ -1,4 +1,4 @@
-# Route-in v5.0.0
+# Route-in v5.1.0
 
 **Two apps in one minimal, frosted-glass Android suite** — combining a powerful **Modes & Routines automation engine (`Route-in`)** with a **strict no-bypass Digital Wellbeing app blocker (`Focus-in`)**, tuned for **Galaxy S24 Ultra (120Hz)** with smooth spring animations, warm alabaster Light mode, and pure `#000000` OLED Black mode.
 
@@ -6,18 +6,19 @@
 
 ## Download APK (Android 8.0+)
 
-> **Direct 1-click download** — upgrades seamlessly in-place from Route-in v4.2.0 / PulseRoutines v3.x with zero data loss:
+> **Direct 1-click download** — upgrades seamlessly in-place from Route-in v5.0.0 / v4.x with zero data loss:
 >
-> [![Download Route-in v5.0.0 APK](https://img.shields.io/badge/Download-Route--in_v5.0.0.apk-141413?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download Route-in v5.1.0 APK](https://img.shields.io/badge/Download-Route--in_v5.1.0.apk-141413?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest/download/PulseRoutines-debug.apk)
 
 - **Official Releases Page**: [github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest](https://github.com/purushotthamnayak1-ui/PulseRoutines/releases/latest)
+- **Discovery Web Console**: [purushotthamnayak1-ui.github.io/PulseRoutines/console/](https://purushotthamnayak1-ui.github.io/PulseRoutines/console/)
 - **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/purushotthamnayak1-ui/PulseRoutines/raw/apk-download/PulseRoutines-debug.apk)
-- **In-App Updates**: Tap your **Profile Photo (top-right) → Software update** anytime, or enable the **3-day automatic background update check**.
+- **In-App Updates**: Tap your **Profile Photo (top-right) → Software update** anytime — daily auto-check ON by default, animated download progress bar, and full release rollback list!
 - **Min Android**: 8.0 (API 26) • **Target SDK**: 35 (Android 15) • **Package ID**: `com.pulseroutines.app`
 
 ---
 
-## UI Previews (v5.0.0)
+## UI Previews
 
 | Home — Dual Dashboards | Focus-in App Blocker | Profile & Settings | Theme & Colors Studio |
 | :---: | :---: | :---: | :---: |
