@@ -111,7 +111,8 @@ class FocusMonitorService : Service() {
                         )
                     }
                 }
-                delay(3_000L)
+                val a11yOn = FocusPermissionHelper.isAccessibilityServiceEnabled(this@FocusMonitorService)
+                delay(if (a11yOn) 3_000L else 800L)
             }
         }
     }

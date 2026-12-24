@@ -1,4 +1,4 @@
-# Route-in v5.9.0
+# Route-in v5.10.0
 
 **Two apps in one minimal, frosted-glass Android suite** — combining a powerful **Modes & Routines automation engine (`Route-in`)** with a **strict no-bypass Digital Wellbeing app blocker (`Focus-in`)**, tuned for **Galaxy S24 Ultra (120Hz)** with smooth spring animations, warm alabaster Light mode, and pure `#000000` OLED Black mode.
 
@@ -8,7 +8,7 @@
 
 > **Direct 1-click download** — upgrades seamlessly in-place from Route-in v5.2.0 / v5.1.0 with zero data loss:
 >
-> [![Download Route-in v5.9.0 APK](https://img.shields.io/badge/Download-Route--in_v5.9.0.apk-141413?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/route-in/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download Route-in v5.10.0 APK](https://img.shields.io/badge/Download-Route--in_v5.10.0.apk-141413?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/route-in/releases/latest/download/PulseRoutines-debug.apk)
 
 - **Official Releases Page**: [github.com/purushotthamnayak1-ui/route-in/releases/latest](https://github.com/purushotthamnayak1-ui/route-in/releases/latest)
 - **Route-in Studio (Live Web Console)**: [route-in-studio-740541695553.asia-southeast1.run.app](https://route-in-studio-740541695553.asia-southeast1.run.app)

@@ -14,8 +14,8 @@ android {
         applicationId = "com.pulseroutines.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "5.9.0"
+        versionCode = 17
+        versionName = "5.10.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

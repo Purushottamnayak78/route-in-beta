@@ -43,6 +43,7 @@ class FocusGuardAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        markConnected(this)
         val app = applicationContext as PulseRoutinesApp
 
         serviceScope.launch {
@@ -218,7 +219,33 @@ class FocusGuardAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         super.onDestroy()
         serviceScope.cancel()
+    }
+
+    companion object {
+        @Volatile
+        private var activeInstance: FocusGuardAccessibilityService? = null
+
+        fun markConnected(service: FocusGuardAccessibilityService) {
+            activeInstance = service
+        }
+
+        /**
+         * Safely disables Accessibility via Android's official disableSelf() API
+         * ONLY when no strict Focus-in lock is actively running.
+         */
+        fun disableForPaymentsIfUnlocked(): Boolean {
+            val svc = activeInstance ?: return false
+            val now = svc.effectiveNow()
+            if (ScheduleTimeEvaluator.hasAnyActiveStrictLock(svc.cachedRules, now)) {
+                return false
+            }
+            return runCatching {
+                svc.disableSelf()
+                true
+            }.getOrDefault(false)
+        }
     }
 }

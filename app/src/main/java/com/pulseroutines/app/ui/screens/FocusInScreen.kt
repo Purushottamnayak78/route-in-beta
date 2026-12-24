@@ -226,13 +226,52 @@ fun FocusInScreen(
                         }
                     }
                     StackedDivider()
-                    GuardRow("App Blocker (Accessibility)", "Blocks apps, Installer & Settings tamper", protectionStatus.hasAccessibilityEnabled, onOpenAccessibility)
+                    GuardRow("App Blocker (Accessibility)", "Optional — only for Settings tamper guards (turn OFF for CRED/GPay)", protectionStatus.hasAccessibilityEnabled, onOpenAccessibility)
                     StackedDivider()
                     GuardRow("Anti-Uninstall (Device Admin)", "Blocks uninstall during active schedules", protectionStatus.hasDeviceAdmin, onOpenDeviceAdmin)
                     StackedDivider()
-                    GuardRow("Usage Access", "Backup blocker & today's screen time", protectionStatus.hasUsageAccess, onOpenUsageAccess)
+                    GuardRow("Usage Access (UPI-Safe)", "Fast app blocking & screen time — works with CRED & GPay", protectionStatus.hasUsageAccess, onOpenUsageAccess)
                     StackedDivider()
                     GuardRow("Display Over Apps", "Instant block shield presentation", protectionStatus.hasOverlayPermission, onOpenOverlay)
+                    StackedDivider()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val ctx = androidx.compose.ui.platform.LocalContext.current
+                        val upiSafe = !protectionStatus.hasAccessibilityEnabled && protectionStatus.hasUsageAccess
+                        Text(
+                            text = if (upiSafe) "✓ UPI / Banking Safe Mode active" else "Using CRED, GPay, or banking apps?",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (upiSafe) Color(0xFF16A34A) else glass.coralBg
+                        )
+                        Text(
+                            text = if (upiSafe) {
+                                "Accessibility is OFF so payments work smoothly. Focus-in still blocks scheduled apps via fast Usage Access mode and Device Admin still prevents uninstall."
+                            } else {
+                                "CRED, GPay & bank apps block payments when sideloaded Accessibility services are ON. You can turn Accessibility OFF and keep Usage Access ON for fast app blocking + all Route-in routines."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant
+                        )
+                        if (protectionStatus.hasAccessibilityEnabled) {
+                            OutlinedButton(
+                                onClick = {
+                                    val disabled = com.pulseroutines.app.focusin.protection.FocusGuardAccessibilityService.disableForPaymentsIfUnlocked()
+                                    if (disabled) {
+                                        android.widget.Toast.makeText(ctx, "Accessibility paused for payments (Usage Access stays ON)", android.widget.Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        android.widget.Toast.makeText(ctx, "Strict lock active — opening Accessibility settings", android.widget.Toast.LENGTH_SHORT).show()
+                                        onOpenAccessibility()
+                                    }
+                                },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Pause Accessibility for CRED / GPay")
+                            }
+                        }
+                    }
                 }
             }
         }
