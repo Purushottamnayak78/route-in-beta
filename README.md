@@ -8,11 +8,11 @@
 
 > **Direct 1-click download** — upgrades seamlessly in-place from Route-in v5.2.0 / v5.1.0 with zero data loss:
 >
-> [![Download Route-in v5.10.0 APK](https://img.shields.io/badge/Download-Route--in_v5.10.0.apk-141413?style=for-the-badge&logo=android&logoColor=white)](https://github.com/purushotthamnayak1-ui/route-in/releases/latest/download/PulseRoutines-debug.apk)
+> [![Download Route-in v5.10.0 APK](https://img.shields.io/badge/Download-Route--in_v5.10.0.apk-141413?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Purushottamnayak78/route-in/releases/latest/download/PulseRoutines-debug.apk)
 
-- **Official Releases Page**: [github.com/purushotthamnayak1-ui/route-in/releases/latest](https://github.com/purushotthamnayak1-ui/route-in/releases/latest)
+- **Official Releases Page**: [github.com/Purushottamnayak78/route-in/releases/latest](https://github.com/Purushottamnayak78/route-in/releases/latest)
 - **Route-in Studio (Live Web Console)**: [route-in-studio-740541695553.asia-southeast1.run.app](https://route-in-studio-740541695553.asia-southeast1.run.app)
-- **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/purushotthamnayak1-ui/route-in/raw/apk-download/PulseRoutines-debug.apk)
+- **Backup Raw Link**: [PulseRoutines-debug.apk](https://github.com/Purushottamnayak78/route-in/raw/apk-download/PulseRoutines-debug.apk)
 - **In-App Updates**: Auto-update is **ON by default** (9:00 AM daily with Android 12+ silent `PackageInstaller` self-update + animated progress bar & rollback in **Settings → Software update**).
 - **Min Android**: 8.0 (API 26) • **Target SDK**: 35 (Android 15) • **Package ID**: `com.pulseroutines.app`
 

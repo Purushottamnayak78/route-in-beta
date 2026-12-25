@@ -44,7 +44,7 @@ object DiscoveryCatalogRepository {
     const val STUDIO_API_URL =
         "https://route-in-studio-740541695553.asia-southeast1.run.app/api/catalog"
     const val CATALOG_RAW_URL =
-        "https://raw.githubusercontent.com/purushotthamnayak1-ui/route-in/main/discovery/catalog.json"
+        "https://raw.githubusercontent.com/Purushottamnayak78/route-in/main/discovery/catalog.json"
 
     suspend fun fetchLiveOrFallback(context: Context): DiscoveryCatalog = withContext(Dispatchers.IO) {
         val cacheFile = java.io.File(context.filesDir, "discovery_cache.json")
